@@ -1,0 +1,162 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../../../comps/fonts/fonts.css">
+<link rel="stylesheet" href="../../../comps/tokens.css">
+<style>
+  /* ALPHA OVERLAY TRACK — everything that sits OVER the presenter.
+     Rendered with --default-background-color=00000000 and composited onto
+     a1_reframed.mov. ?t= is ABSOLUTE output time, so events are authored
+     against the same timeline as the beat sheet.
+
+     Layout budget at 1080x1920:
+       0–8%    top chrome
+       15–50%  face
+       62–65%  burned-in captions
+       70–88%  lower-third cards   <- here
+       right rail, 34–48%          <- index */
+
+  html, body { background: transparent; }
+
+  .lower {
+    position:absolute; left:56px; right:56px; top:1345px;
+    display:flex; align-items:stretch;
+  }
+  .lower .bar { width:5px; background:var(--accent); border-radius:3px; flex:none; }
+  .lower .body {
+    flex:1;
+    background: rgba(21,22,25,0.90);
+    border:1px solid var(--border); border-left:0;
+    border-radius:0 16px 16px 0;
+    padding:30px 38px 34px;
+  }
+  .lower .eb {
+    font-family:"JetBrains Mono",monospace; font-size:24px;
+    text-transform:uppercase; letter-spacing:var(--track-term);
+    color:var(--text-dim); display:flex; gap:12px;
+  }
+  .lower .eb b { color:var(--accent); font-weight:400; }
+  .lower .ttl {
+    margin-top:14px; font-family:"JetBrains Mono",monospace;
+    font-size:52px; font-weight:500; letter-spacing:-0.02em;
+    color:var(--text); line-height:1.15;
+  }
+  .lower .sub {
+    margin-top:12px; font-size:31px; line-height:1.45; color:var(--text-muted);
+  }
+
+  /* mono chip — short emphasis, no card weight */
+  .chip {
+    position:absolute; left:0; right:0; top:1360px;
+    display:flex; justify-content:center;
+  }
+  .chip span {
+    display:inline-flex; align-items:center; gap:16px;
+    background:rgba(21,22,25,0.92); border:1px solid var(--border);
+    border-radius:12px; padding:20px 32px;
+    font-family:"JetBrains Mono",monospace; font-size:30px;
+    text-transform:uppercase; letter-spacing:var(--track-term);
+    color:var(--text-muted);
+  }
+  .chip b { color:var(--accent); font-weight:400; }
+
+  /* Persistent curriculum index — a horizontal strip along the BOTTOM.
+     Was a vertical right rail; it crowded the face and fought the framing.
+     Bottom keeps it out of the face and below the lower-thirds (which end
+     ~1650), reading as chapter progress rather than furniture.
+     Needs its own surface — bare mono text on the beige wall was unreadable. */
+  .rail {
+    position:absolute; left:56px; right:56px; bottom:62px;
+    display:flex; justify-content:space-between; align-items:center;
+    background:rgba(21,22,25,0.90);
+    border:1px solid var(--border); border-radius:14px;
+    padding:20px 28px;
+  }
+  .rail .row {
+    display:flex; align-items:center; gap:12px; white-space:nowrap;
+    font-family:"JetBrains Mono",monospace; font-size:21px;
+    text-transform:uppercase; letter-spacing:var(--track-term);
+    color:var(--text-dim);
+  }
+  .rail .row .n { color:var(--text-dim); }
+  .rail .row .dot { width:9px; height:9px; background:var(--border-strong); flex:none; }
+  .rail .row.on .n, .rail .row.on .lb { color:var(--text); }
+  .rail .row.on .dot { background:var(--accent); }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const Q = new URLSearchParams(location.search);
+const T = parseFloat(Q.get('t') || '0');
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const p=(t,a,b)=>clamp((t-a)/(b-a),0,1);
+const ease=x=>x*x*(3-2*x);
+const lerp=(a,b,x)=>a+(b-a)*x;
+
+/* fade in over 0.40s, hold, fade out over 0.26s */
+function env(t, inA, outB){
+  return ease(p(t,inA,inA+0.40)) * (1-ease(p(t,outB-0.26,outB)));
+}
+
+const ACC = { oceanic:'--accent-oceanic', rosegold:'--accent-rosegold', arctic:'--accent-arctic' };
+
+const EVENTS = [
+  // ── beat 05 · synthesis — the two moves all three made
+  {kind:'lower', a:23.40, b:27.00, acc:'oceanic', idx:'05', eb:'// the pattern',
+   ttl:'Agents on the day-to-day', sub:'the work that quietly eats the week'},
+  {kind:'lower', a:27.10, b:29.10, acc:'oceanic', idx:'05', eb:'// the pattern',
+   ttl:'Every team member AI-native'},
+
+  // ── beat 06 · the turn
+  {kind:'chip', a:35.90, b:38.05, acc:'rosegold', txt:'same technology', em:'available now'},
+
+  // ── beats 08–10 · curriculum
+  {kind:'lower', a:42.30, b:47.60, acc:'arctic', idx:'01', eb:"// what you'll learn",
+   ttl:'What agents actually are', sub:'and how to spot the tasks to hand off'},
+  {kind:'lower', a:48.30, b:53.00, acc:'arctic', idx:'02', eb:"// what you'll learn",
+   ttl:'Build your first agent', sub:'no technical skills required'},
+  {kind:'lower', a:53.70, b:58.90, acc:'arctic', idx:'03', eb:"// what you'll learn",
+   ttl:'Make your team AI-first', sub:'the implementation framework'},
+
+  // ── rail runs across the curriculum and holds through the payoff
+  {kind:'rail', a:42.10, b:67.40, acc:'arctic', lit:[42.30, 48.30, 53.70],
+   // short labels — the full titles wrapped to two lines in the bottom strip
+   rows:[['01','spot the work'],['02','build an agent'],['03','team ai-first']]},
+];
+
+const root = document.getElementById('root');
+for (const e of EVENTS) {
+  const o = env(T, e.a, e.b);
+  if (o <= 0.001) continue;
+  const el = document.createElement('div');
+  el.style.setProperty('--accent', `var(${ACC[e.acc]})`);
+  el.style.opacity = o;
+
+  if (e.kind === 'lower') {
+    el.className = 'lower';
+    el.style.transform = `translateY(${lerp(26,0,ease(p(T,e.a,e.a+0.40))).toFixed(1)}px)`;
+    el.innerHTML = `<div class="bar"></div><div class="body">
+      <div class="eb"><b>${e.idx}</b><span>${e.eb}</span></div>
+      <div class="ttl">${e.ttl}</div>
+      ${e.sub ? `<div class="sub">${e.sub}</div>` : ''}
+    </div>`;
+  } else if (e.kind === 'chip') {
+    el.className = 'chip';
+    el.style.transform = `translateY(${lerp(18,0,ease(p(T,e.a,e.a+0.40))).toFixed(1)}px)`;
+    el.innerHTML = `<span>» ${e.txt} · <b>${e.em}</b></span>`;
+  } else if (e.kind === 'rail') {
+    el.className = 'rail';
+    // dot -> number -> label, reading left-to-right along the strip
+    el.innerHTML = e.rows.map((r,i) =>
+      `<div class="row ${T >= e.lit[i] ? 'on' : ''}">
+         <span class="dot"></span><span class="n">${r[0]}</span>
+         <span class="lb">${r[1]}</span>
+       </div>`).join('');
+  }
+  root.appendChild(el);
+}
+</script>
+</body>
+</html>

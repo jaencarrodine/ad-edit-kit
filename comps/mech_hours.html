@@ -1,0 +1,294 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!--
+  mech_hours.html — A7 mechanism diagram: hour-blocks flow (FULL-FRAME takeover).
+
+  "the agents aren't driving the revenue directly… every human hour goes to the
+  things that actually increase profits" — a row of 8 square hour blocks; the
+  5 grey busy-work blocks route down into the agent glyph node (5x5 pixel orb),
+  the 3 white human-hour blocks route into a PROFIT terminal that lights the
+  accent as they land.
+
+  Every animated value is a pure function of ?t. No CSS animations/transitions,
+  no rAF, no randomness. Same URL -> identical pixels.
+
+  Query params:
+    t=<seconds>     timeline position (required by the renderer)
+    cfg=a7          per-ad config (default: a7 — the only shipper)
+    accent=<name>   arctic|lava|vaporwave|burst|rosegold|oceanic|aurora|
+                    voltage|nebula (default: aurora, A7's proof accent)
+    hold=<seconds>  extra hold between the routes finishing and the blocks
+                    departing (default 0) — stretches the diagram to the VO
+                    without touching the entrance or the travel grammar.
+
+  Timeline (hold=0): brandbar/eyebrow/card 0.10–0.22 · row pops 0.62+i*0.06 ·
+  nodes 1.30 · routes draw 1.70+i*0.06 · blocks depart 2.45+i*0.06, travel
+  0.60s · last block lands 3.47 · orb + PROFIT fully lit ~3.62.
+  Suggested render duration: 4.6s + hold. Keyframes: t=0 · t=2.0 (routes) ·
+  t=2.9 (mid-flight) · t=4.2 (settled).
+-->
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="tokens.css">
+<style>
+  body { background: var(--bg); }
+
+  .brandbar {
+    position:absolute; top:0; left:0; right:0;
+    display:flex; align-items:center; justify-content:space-between;
+    padding:54px 90px;
+    font-family:"JetBrains Mono",monospace; font-size:var(--t-micro);
+    text-transform:uppercase; letter-spacing:var(--track-term);
+  }
+  .brandbar .l { display:flex; align-items:center; gap:16px; color:var(--text-muted); }
+  .brandbar .sep { color:var(--text-dim); }
+  .brandbar .r2 { color:var(--text-dim); }
+
+  .ebwrap { position:absolute; top:300px; left:0; right:0;
+            display:flex; justify-content:center; }
+  .ebwrap .eyebrow { position:absolute; top:0; }
+
+  .diagcard {
+    position:absolute; left:90px; top:420px; width:900px; height:960px;
+    background:var(--surface-2); border:1px solid var(--border);
+    border-radius:var(--radius); overflow:hidden;
+  }
+  .diagcard svg { position:absolute; inset:0; }
+
+  /* SVG text — authored uppercase (text-transform is unreliable on SVG text) */
+  text { font-family:"JetBrains Mono",monospace; font-variant-numeric:tabular-nums; }
+  .hd   { font-size:24px; letter-spacing:0.15em; fill:var(--text-dim); }
+  .lab  { font-size:26px; letter-spacing:0.08em; fill:var(--text-muted); }
+  .term { font-size:46px; font-weight:300; letter-spacing:0.15em; }
+</style>
+</head>
+<body>
+  <div class="bg-grid"></div>
+  <div id="root"></div>
+<script>
+const Q = new URLSearchParams(location.search);
+const T = parseFloat(Q.get('t') || '0');
+const CFGN = Q.get('cfg') || 'a7';
+const HOLD = Math.max(0, parseFloat(Q.get('hold') || '0'));
+
+const ACCENTS = ['arctic','lava','vaporwave','burst','rosegold','oceanic',
+                 'aurora','voltage','nebula'];
+const ACC = ACCENTS.includes(Q.get('accent')) ? Q.get('accent') : 'aurora';
+document.documentElement.style.setProperty('--accent', `var(--accent-${ACC})`);
+
+const CONFIGS = {
+  a7: {
+    eb: ['03', '// the mechanism'],
+    top: "YOUR TEAM'S HOURS",
+    left: ['BUSY WORK', 'AGENTS'],
+    right: ['HUMAN HOURS', 'PROFIT'],
+    terminal: 'PROFIT',
+    pattern: 'GWGGWGWG',   // 5 grey busy-work hours, 3 white human hours
+  },
+};
+const C = CONFIGS[CFGN] || CONFIGS.a7;
+
+/* ── the one easing token, cubic-bezier(0.16,1,0.3,1), as a pure function ── */
+function bezier(x1, y1, x2, y2) {
+  const cx = 3*x1, bx = 3*(x2-x1)-cx, ax = 1-cx-bx;
+  const cy = 3*y1, by = 3*(y2-y1)-cy, ay = 1-cy-by;
+  const sx = t => ((ax*t+bx)*t+cx)*t;
+  const sy = t => ((ay*t+by)*t+cy)*t;
+  const dx = t => (3*ax*t+2*bx)*t+cx;
+  return x => {
+    if (x <= 0) return 0;
+    if (x >= 1) return 1;
+    let t = x;
+    for (let i = 0; i < 10; i++) {
+      const e = sx(t) - x;
+      if (Math.abs(e) < 1e-6) break;
+      const d = dx(t);
+      if (Math.abs(d) < 1e-6) break;
+      t = Math.min(1, Math.max(0, t - e/d));
+    }
+    return sy(t);
+  };
+}
+const ez = bezier(0.16, 1, 0.3, 1);
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+const p = (t,a,b) => clamp((t-a)/(b-a), 0, 1);
+const lerp = (a,b,x) => a + (b-a)*x;
+
+/* entrance: fade + 24px rise over 500ms */
+const rise = (t0, dy=24) => {
+  const e = ez(p(T, t0, t0+0.5));
+  return `opacity:${e.toFixed(4)};transform:translateY(${((1-e)*dy).toFixed(2)}px)`;
+};
+
+/* ── timeline ────────────────────────────────────────────────────────────── */
+const TT = {
+  head:   0.55,
+  row:    0.62,               // + i*0.06, pop 0.40
+  nodes:  1.30,               // agent; profit +0.06
+  labels: 1.48,               // left; right +0.06
+  routes: 1.70,               // + i*0.06, draw 0.50
+  dep:    2.45 + HOLD,        // + i*0.06, travel 0.60
+};
+const TRAVEL = 0.60;
+
+/* ── diagram geometry (SVG space = the 900x960 card) ─────────────────────── */
+const BLOCK = 52, ROW_Y = 200;
+const sxOf = i => 184 + i*76;                 // row block centers
+const NODE_Y = 590, NODE_H = 230;
+const AG  = { x:140, w:230, cx:255 };         // agent glyph node
+const PR  = { x:495, w:300, cx:645 };         // profit terminal
+const PORT_A = [175, 215, 255, 295, 335];     // 5 grey ports (agent top edge)
+const PORT_P = [585, 645, 705];               // 3 white ports (profit top edge)
+
+/* blocks: row order, grey ones take agent ports left→right, whites likewise */
+const blocks = [];
+{ let g = 0, w = 0;
+  for (let i = 0; i < 8; i++) {
+    const white = C.pattern[i] === 'W';
+    blocks.push({ i, white, sx: sxOf(i), dx: white ? PORT_P[w++] : PORT_A[g++] });
+  } }
+
+/* travel path: vertical-out, vertical-in S curve (single cubic, evaluated
+   directly so the block position is a closed-form function of t) */
+const cub = (u,a,b,c,d) => { const v = 1-u;
+  return v*v*v*a + 3*v*v*u*b + 3*v*u*u*c + u*u*u*d; };
+const posX = (bl,u) => cub(u, bl.sx, bl.sx, bl.dx, bl.dx);
+const posY = (bl,u) => cub(u, ROW_Y, 382, 428, 588);
+const routeD = bl =>
+  `M${bl.sx} 232 C ${bl.sx} 382, ${bl.dx} 428, ${bl.dx} 588`;
+
+/* ── arrival-driven litness ──────────────────────────────────────────────── */
+/* the ease-out front-loads travel, so a block visually sinks into its node
+   ~0.40s in — the light answers the sink, not the mathematical end of travel */
+const arr = i => TT.dep + i*0.06 + 0.40;
+let greyS = 0, whiteS = 0;
+for (const bl of blocks) {
+  const s = ez(p(T, arr(bl.i), arr(bl.i) + 0.35));
+  if (bl.white) whiteS += s; else greyS += s;
+}
+const L = greyS / 5;    // orb litness      0..1
+const P = whiteS / 3;   // profit litness   0..1
+
+let svg = '';
+
+/* header label */
+{ const e = ez(p(T, TT.head, TT.head+0.45));
+  if (e > 0) svg += `<text x="450" y="112" text-anchor="middle" class="hd"
+    opacity="${e.toFixed(4)}" transform="translate(0 ${((1-e)*12).toFixed(2)})">${C.top}</text>`; }
+
+/* routes — hairlines drawn top→bottom, 60ms stagger */
+for (const bl of blocks) {
+  const g = ez(p(T, TT.routes + bl.i*0.06, TT.routes + bl.i*0.06 + 0.50));
+  if (g <= 0) continue;
+  svg += `<path d="${routeD(bl)}" pathLength="1" fill="none"
+    stroke="var(--border-strong)" stroke-width="1.5" stroke-dasharray="1"
+    stroke-dashoffset="${(1-g).toFixed(4)}"/>`;
+}
+
+/* ghost slots — a hairline square left behind as each block departs */
+for (const bl of blocks) {
+  const o = 0.9 * ez(p(T, TT.dep + bl.i*0.06 + 0.05, TT.dep + bl.i*0.06 + 0.45));
+  if (o <= 0.001) continue;
+  svg += `<rect x="${bl.sx - BLOCK/2}" y="${ROW_Y - BLOCK/2}" width="${BLOCK}"
+    height="${BLOCK}" fill="none" stroke="var(--border)" stroke-width="1"
+    opacity="${o.toFixed(4)}"/>`;
+}
+
+/* ── agent glyph node ────────────────────────────────────────────────────── */
+{ const e = ez(p(T, TT.nodes, TT.nodes+0.5));
+  if (e > 0) {
+    let node = `<rect x="${AG.x}" y="${NODE_Y}" width="${AG.w}" height="${NODE_H}"
+      rx="20" fill="var(--surface-3)" stroke="var(--border)" stroke-width="1"/>`;
+    /* 5x5 pixel orb (corners off) — pixels light accent on a calm diagonal
+       wave that advances with each grey arrival */
+    const ORB = [[0,1,1,1,0],[1,1,1,1,1],[1,1,1,1,1],[1,1,1,1,1],[0,1,1,1,0]];
+    const cell = 24, gap = 6, ox = AG.x + 43, oy = NODE_Y + 43;
+    for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) {
+      if (!ORB[r][c]) continue;
+      const x = ox + c*(cell+gap), y = oy + r*(cell+gap);
+      node += `<rect x="${x}" y="${y}" width="${cell}" height="${cell}"
+        fill="var(--border-strong)"/>`;
+      const th = ((r+c)/8) * 0.85;
+      const op = clamp((L - th)/0.15, 0, 1);
+      if (op > 0.001) node += `<rect x="${x}" y="${y}" width="${cell}"
+        height="${cell}" fill="var(--accent)" opacity="${op.toFixed(4)}"/>`;
+    }
+    svg += `<g opacity="${e.toFixed(4)}"
+      transform="translate(0 ${((1-e)*24).toFixed(2)})">${node}</g>`;
+  } }
+
+/* ── PROFIT terminal — lights accent as the white hours land ─────────────── */
+{ const e = ez(p(T, TT.nodes+0.06, TT.nodes+0.56));
+  if (e > 0) {
+    let node = `<rect x="${PR.x}" y="${NODE_Y}" width="${PR.w}" height="${NODE_H}"
+      rx="20" fill="var(--surface-3)" stroke="var(--border)" stroke-width="1"/>`;
+    if (P > 0.001) node += `<rect x="${PR.x}" y="${NODE_Y}" width="${PR.w}"
+      height="${NODE_H}" rx="20" fill="none" stroke="var(--accent)"
+      stroke-width="1.5" opacity="${P.toFixed(4)}"/>`;
+    const tx = PR.cx + 3;   // optical center: trailing letter-spacing advance
+    node += `<text x="${tx}" y="712" text-anchor="middle" class="term"
+      fill="var(--text-dim)">${C.terminal}</text>`;
+    if (P > 0.001) node += `<text x="${tx}" y="712" text-anchor="middle"
+      class="term" fill="var(--accent)" opacity="${P.toFixed(4)}">${C.terminal}</text>`;
+    /* accrual meter — fills a third per landed hour */
+    node += `<rect x="535" y="770" width="220" height="6" rx="3"
+      fill="var(--surface-2)"/>`;
+    if (P > 0.001) node += `<rect x="535" y="770" width="${(220*P).toFixed(1)}"
+      height="6" rx="3" fill="var(--accent)"/>`;
+    svg += `<g opacity="${e.toFixed(4)}"
+      transform="translate(0 ${((1-e)*24).toFixed(2)})">${node}</g>`;
+  } }
+
+/* ── node labels ─────────────────────────────────────────────────────────── */
+function nodeLabel(parts, cx, t0, accentLast) {
+  const e = ez(p(T, t0, t0+0.5));
+  if (e <= 0) return '';
+  const base = `<text x="${cx}" y="884" text-anchor="middle" class="lab">` +
+    `<tspan>${parts[0]}</tspan><tspan fill="var(--text-dim)"> → </tspan>` +
+    `<tspan>${parts[1]}</tspan></text>`;
+  let over = '';
+  if (accentLast && P > 0.001) {
+    over = `<text x="${cx}" y="884" text-anchor="middle" class="lab">` +
+      `<tspan fill="transparent">${parts[0]}</tspan>` +
+      `<tspan fill="transparent"> → </tspan>` +
+      `<tspan fill="var(--accent)" opacity="${P.toFixed(4)}">${parts[1]}</tspan></text>`;
+  }
+  return `<g opacity="${e.toFixed(4)}"
+    transform="translate(0 ${((1-e)*16).toFixed(2)})">${base}${over}</g>`;
+}
+svg += nodeLabel(C.left,  AG.cx, TT.labels,      false);
+svg += nodeLabel(C.right, PR.cx, TT.labels+0.06, true);
+
+/* ── the hour blocks — pop into the row, then travel their route ─────────── */
+for (const bl of blocks) {
+  const eIn = ez(p(T, TT.row + bl.i*0.06, TT.row + bl.i*0.06 + 0.40));
+  if (eIn <= 0.001) continue;
+  const u = ez(p(T, TT.dep + bl.i*0.06, TT.dep + bl.i*0.06 + TRAVEL));
+  const fade = 1 - ez(p(u, 0.84, 1));            // sink into the node
+  const o = eIn * fade;
+  if (o <= 0.001) continue;
+  const size = lerp(BLOCK, 34, u);
+  const x = posX(bl, u), y = posY(bl, u) + (1-eIn)*14;
+  svg += `<rect x="${(x-size/2).toFixed(2)}" y="${(y-size/2).toFixed(2)}"
+    width="${size.toFixed(2)}" height="${size.toFixed(2)}"
+    fill="${bl.white ? 'var(--text)' : 'var(--border-strong)'}"
+    opacity="${o.toFixed(4)}"/>`;
+}
+
+document.getElementById('root').innerHTML = `
+  <div class="brandbar" style="${rise(0.10)}">
+    <span class="l"><span class="dot"></span><span>superagnt_</span>
+      <span class="sep">//</span><span>live cohort</span></span>
+    <span class="r2">free · 90 min</span>
+  </div>
+  <div class="ebwrap">
+    <div class="eyebrow" style="${rise(0.16, 18)}">
+      <span class="idx">${C.eb[0]}</span><span>${C.eb[1]}</span></div>
+  </div>
+  <div class="diagcard" style="${rise(0.22)}">
+    <svg viewBox="0 0 900 960" width="900" height="960">${svg}</svg>
+  </div>`;
+</script>
+</body>
+</html>

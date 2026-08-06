@@ -1,0 +1,7 @@
+# working output — regenerate with fill_frames.sh / build_ad.sh
+ads/*/renders/
+ads/*/audio/*.wav
+ads/*/*.mov
+ads/*/.ad.json.*
+ads/*/tools/__pycache__/
+.DS_Store

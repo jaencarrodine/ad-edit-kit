@@ -1,0 +1,285 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!--
+  agent_grid.html — device-tile grid for stage footage (OVERLAY comp — render with ALPHA=1)
+
+  Everything outside the tiles is transparent; the footage slots inside the tiles are
+  transparent inset rects, so stage footage composited BENEATH this track shows through.
+
+  Query params (every animated value is a pure function of ?t):
+    t       seconds
+    cfg     a2_four | a8_three                                   (default a2_four)
+    accent  arctic|lava|vaporwave|burst|rosegold|oceanic|aurora|voltage|nebula
+            (default: a2_four -> arctic, a8_three -> vaporwave)
+    lit     0..N — how many tiles have gone live (orb lit + label bright).
+            Tiles light in index order.                          (default 0)
+    litt    time (same clock as t) at which the NEWEST lit tile began its
+            light-up transition; earlier lit tiles render fully settled.
+            (default 0 -> newest tile settles by t = 0.45)
+    beat    "return" (a8_three late beat): all tiles return lit, footage slots
+            self-fill with an idle surface + large lit orb (NO footage needed
+            under the return beat), and a chip lands below the grid
+            (default text "learns how you work").
+    chip    optional chip text below the grid — overrides the return-beat text,
+            or enables the chip in any other beat (e.g. chip=while i'm asleep).
+    in      entrance start time — tiles assemble at in + i*0.06   (default 0.10)
+    out     exit start time — exit reverses entrance on the same axis (optional)
+
+  FOOTAGE_RECTS — settled slot interiors at 1080x1920, as {x, y, w, h}.
+  All slots are 400x250 (exactly 16:10 — a 2880x1800 stage master scales in
+  uncropped at 7.2x).
+
+    a2_four:
+      tile 1  01 // support       { x:109, y:588,  w:400, h:250 }
+      tile 2  02 // linkedin dms  { x:571, y:588,  w:400, h:250 }
+      tile 3  03 // inbox         { x:109, y:959,  w:400, h:250 }
+      tile 4  04 // demo calls    { x:571, y:959,  w:400, h:250 }
+
+    a8_three:
+      tile 1  01 // outreach      { x:340, y:362,  w:400, h:250 }
+      tile 2  02 // signups       { x:340, y:733,  w:400, h:250 }
+      tile 3  03 // inbox         { x:340, y:1104, w:400, h:250 }
+      (beat=return fills the slots itself — place no footage under that beat)
+-->
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="tokens.css">
+<style>
+  /* overlay track — transparent outside the tiles */
+  html, body { background: transparent; }
+
+  .tile {
+    position: absolute; width: 438px; height: 347px;
+    will-change: opacity, transform;
+  }
+  .tframe {
+    position: absolute; inset: 0;
+    border: 1px solid var(--border); border-radius: 20px;
+  }
+  .tlabel {
+    position: absolute; left: 1px; top: 1px; width: 436px; height: 60px;
+    background: var(--surface-2);
+    border-radius: 19px 19px 0 0;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 14px;
+    padding: 0 16px;
+  }
+  /* tile body paints the surface AROUND the slot; the content box is the
+     transparent hole the footage shows through */
+  .tbody {
+    position: absolute; left: 1px; top: 61px; width: 436px; height: 285px;
+    background: transparent;
+    border-style: solid; border-color: var(--surface-2);
+    border-width: 16px 18px 19px 18px;
+    border-radius: 0 0 19px 19px;
+  }
+  /* 1px hairline framing the slot, just outside the footage rect */
+  .slotline {
+    position: absolute; left: 18px; top: 76px; width: 402px; height: 252px;
+    border: 1px solid var(--border);
+  }
+  /* return beat: the slot fills itself — idle screen + the agent's orb */
+  .sfill {
+    position: absolute; left: 19px; top: 77px; width: 400px; height: 250px;
+    background: var(--surface);
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  .ldot { position: relative; width: 12px; height: 12px; flex: none;
+          background: var(--border-strong); }
+  .ldot i { position: absolute; inset: 0; background: var(--accent); }
+
+  .ltxt {
+    position: relative; flex: 1; min-width: 0;
+    font-family: "JetBrains Mono", ui-monospace, monospace;
+    font-size: var(--t-micro); line-height: 1;
+    text-transform: uppercase; letter-spacing: var(--track-term);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap; overflow: hidden;
+  }
+  .ltxt .lay  { display: block; color: var(--text-dim); }
+  .ltxt .top  { position: absolute; inset: 0; color: var(--text); }
+  .ltxt .top .ix { color: var(--accent); }
+
+  .orb { display: grid; flex: none; }
+  .tlabel .orb { margin-left: auto; }
+  .orb .px { position: relative; background: var(--border-strong); }
+  .orb .px.off { background: transparent; }
+  .orb .px i { position: absolute; inset: 0; background: var(--accent); }
+
+  .chiprow {
+    position: absolute; left: 0; right: 0;
+    display: flex; justify-content: center;
+    will-change: opacity, transform;
+  }
+  .chiprow .inner {
+    display: inline-flex; align-items: center; gap: 16px;
+    background: rgba(21, 22, 25, 0.92);
+    border: 1px solid var(--border); border-radius: 12px;
+    padding: 15px 30px;
+    font-family: "JetBrains Mono", ui-monospace, monospace;
+    font-size: 28px; line-height: 1;
+    text-transform: uppercase; letter-spacing: var(--track-term);
+    color: var(--text-muted);
+  }
+  .chiprow .cdot { width: 10px; height: 10px; flex: none; background: var(--accent); }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const Q = new URLSearchParams(location.search);
+const T = parseFloat(Q.get('t') || '0');
+
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+const p     = (t,a,b) => clamp((t-a)/(b-a), 0, 1);
+const lerp  = (a,b,x) => a + (b-a)*x;
+
+/* the one easing token — cubic-bezier(0.16,1,0.3,1) as a pure function */
+function cubicBezier(p1x, p1y, p2x, p2y){
+  const cx = 3*p1x, bx = 3*(p2x-p1x)-cx, ax = 1-cx-bx;
+  const cy = 3*p1y, by = 3*(p2y-p1y)-cy, ay = 1-cy-by;
+  const sX  = t => ((ax*t+bx)*t+cx)*t;
+  const sY  = t => ((ay*t+by)*t+cy)*t;
+  const sDX = t => (3*ax*t+2*bx)*t+cx;
+  return function(x){
+    if (x <= 0) return 0;
+    if (x >= 1) return 1;
+    let t = x;
+    for (let i = 0; i < 6; i++){
+      const e = sX(t)-x, d = sDX(t);
+      if (Math.abs(e) < 1e-6 || Math.abs(d) < 1e-6) break;
+      t -= e/d;
+    }
+    return sY(clamp(t, 0, 1));
+  };
+}
+const ease = cubicBezier(0.16, 1, 0.3, 1);
+
+const CONFIGS = {
+  a2_four: {
+    accent: 'arctic',
+    chipY: 1269,
+    grid: [{x:90,y:511},{x:552,y:511},{x:90,y:882},{x:552,y:882}],
+    tiles: [
+      {idx:'01', name:'support'},
+      {idx:'02', name:'linkedin dms'},
+      {idx:'03', name:'inbox'},
+      {idx:'04', name:'demo calls'},
+    ],
+  },
+  a8_three: {
+    accent: 'vaporwave',
+    chipY: 1392,
+    grid: [{x:321,y:285},{x:321,y:656},{x:321,y:1027}],
+    tiles: [
+      {idx:'01', name:'outreach'},
+      {idx:'02', name:'signups'},
+      {idx:'03', name:'inbox'},
+    ],
+  },
+};
+
+const ACCENTS = ['arctic','lava','vaporwave','burst','rosegold','oceanic','aurora','voltage','nebula'];
+
+const CFGN = Q.get('cfg') || 'a2_four';
+const CFG  = CONFIGS[CFGN] || CONFIGS.a2_four;
+const N    = CFG.tiles.length;
+const BEAT = Q.get('beat') || '';
+const RET  = BEAT === 'return';
+const LIT  = RET ? N : clamp(parseInt(Q.get('lit') || '0', 10) || 0, 0, N);
+const LITT = parseFloat(Q.get('litt') || '0');
+const IN   = parseFloat(Q.get('in') || '0.10');
+const OUT  = Q.has('out') ? parseFloat(Q.get('out')) : 1e9;
+
+const ACCN = ACCENTS.includes(Q.get('accent')) ? Q.get('accent') : CFG.accent;
+document.documentElement.style.setProperty('--accent', `var(--accent-${ACCN})`);
+
+const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+/* capture-rise envelope: rise 24px + fade over 0.5s, 60ms stagger;
+   exit reverses on the same axis */
+function env(i){
+  const a   = IN + i*0.06;
+  const eIn = ease(p(T, a, a + 0.5));
+  const xo  = OUT + i*0.06;
+  const eOut= ease(p(T, xo, xo + 0.4));
+  return { o: eIn*(1-eOut), y: lerp(24,0,eIn) + lerp(0,24,eOut) };
+}
+
+/* when tile i began lighting (1e9 == never / still dormant) */
+function lightStart(i){
+  if (RET) return IN + i*0.06 + 0.30;
+  if (i <  LIT-1) return -10;
+  if (i === LIT-1) return LITT;
+  return 1e9;
+}
+
+/* dormant 5x5 pixel orb; lit pixels sweep in on a calm diagonal */
+const ORB = [
+  [0,1,1,1,0],
+  [1,1,1,1,1],
+  [1,1,1,1,1],
+  [1,1,1,1,1],
+  [0,1,1,1,0],
+];
+function orbHTML(size, gap, ls){
+  let cells = '';
+  for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++){
+    if (!ORB[r][c]) { cells += '<span class="px off"></span>'; continue; }
+    const a = ls + (r+c)*0.03;
+    const u = ease(p(T, a, a + 0.30));
+    cells += `<span class="px"><i style="opacity:${u.toFixed(4)}"></i></span>`;
+  }
+  return `<div class="orb" style="grid-template-columns:repeat(5,${size}px);grid-auto-rows:${size}px;gap:${gap}px">${cells}</div>`;
+}
+
+function tileHTML(i){
+  const g = CFG.grid[i], tl = CFG.tiles[i];
+  const e = env(i);
+  if (e.o <= 0.001) return '';
+  const ls = lightStart(i);
+  const u  = ease(p(T, ls, ls + 0.45));   // label/dot litness
+  const label = `<span class="ix">${tl.idx}</span>&nbsp;//&nbsp;${esc(tl.name)}`;
+  return `
+  <div class="tile" style="left:${g.x}px;top:${g.y}px;opacity:${e.o.toFixed(4)};transform:translateY(${e.y.toFixed(2)}px)">
+    <div class="tframe"></div>
+    <div class="tlabel">
+      <span class="ldot"><i style="opacity:${u.toFixed(4)}"></i></span>
+      <span class="ltxt">
+        <span class="lay base">${label}</span>
+        <span class="lay top" style="opacity:${u.toFixed(4)}">${label}</span>
+      </span>
+      ${orbHTML(4, 1, ls)}
+    </div>
+    <div class="tbody"></div>
+    <div class="slotline"></div>
+    ${RET ? `<div class="sfill">${orbHTML(12, 2, ls)}</div>` : ''}
+  </div>`;
+}
+
+let html = '';
+for (let i = 0; i < N; i++) html += tileHTML(i);
+
+/* chip below the grid — default only on the return beat */
+const chipText = Q.get('chip') || (RET ? 'learns how you work' : null);
+if (chipText){
+  const a    = IN + N*0.06 + 0.40;
+  const eIn  = ease(p(T, a, a + 0.45));
+  const xo   = OUT + N*0.06;
+  const eOut = ease(p(T, xo, xo + 0.4));
+  const o    = eIn*(1-eOut);
+  if (o > 0.001){
+    const y = lerp(18,0,eIn) + lerp(0,18,eOut);
+    html += `
+    <div class="chiprow" style="top:${CFG.chipY}px;opacity:${o.toFixed(4)};transform:translateY(${y.toFixed(2)}px)">
+      <span class="inner"><span class="cdot"></span>${esc(chipText)}</span>
+    </div>`;
+  }
+}
+
+document.getElementById('root').innerHTML = html;
+</script>
+</body>
+</html>

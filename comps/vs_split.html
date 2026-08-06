@@ -1,0 +1,413 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!--
+  vs_split.html — two-column contrast comp (full-frame takeover, paints var(- -bg)).
+  Part of the shared comp library (docs/05_COMP_LIBRARY.md). Deterministic: every
+  animated value is a pure function of ?t. No CSS animations, no rAF, no random.
+
+  QUERY PARAMS
+    t=<seconds>     frame time (required by the render contract; default 0)
+    cfg=<name>      a3_thesis | a6_mistake | a7_questions | a7_strike | a9_2007
+                    (default a6_mistake)
+    accent=<name>   arctic|lava|vaporwave|burst|rosegold|oceanic|aurora|voltage|nebula
+                    overrides the per-config default accent:
+                      a3_thesis→nebula  a6_mistake→oceanic  a7_questions→aurora
+                      a7_strike→aurora  a9_2007→rosegold
+    idx=<str>       eyebrow index string (default per config, e.g. "01")
+    probe=1         QA ONLY (a3_thesis): fills FOOTAGE_RECT with translucent
+                    magenta to verify compositing alignment. Never in renders.
+
+  CONFIG TIMELINES (settled == safe hold; all curves clamp, holds forever)
+    a3_thesis    0.1 eyebrow · 0.9–2.3 question types · 2.75 answer · 3.05 bars
+                 4.6–6.4 left dims to 35% · settled 6.5
+      FOOTAGE_RECT = x:571 y:563 w:408 h:726   (interior of the 1px hairline
+      frame on the right panel; the slot NEVER translates — it fades in place,
+      fully opaque by t=0.9. Composite stage footage exactly into this rect.)
+    a6_mistake   0.7–1.95 left types · 2.45 left strikes (60ms/line stagger)
+                 2.95 right lands on accent · settled 3.6
+    a7_questions 0.7–1.95 left types · 2.45 strikes · 2.95 right lands white
+                 4.30 2× chip rises · 4.95–5.55 single pulse 1→1.06→1 · settled 5.6
+    a7_strike    0.30/0.42 words rise · 1.30 SMARTER strikes · 1.95 SECRET TECH
+                 strikes · ✕ marks 1.72/2.37 · settled 2.8  (centered, no split)
+    a9_2007      0.3 divider · 0.4 era headers · 1.0/1.9/3.1 pain items type
+                 4.05 quits-chip rises · 4.85 chip strikes itself · 5.4 NOW line
+                 rises · settled 6.0
+
+  Safe area respected: x∈[90,990] y∈[280,1460]. Ease: cubic-bezier(0.16,1,0.3,1)
+  solved in JS. 60ms list stagger. Durations 300–600ms.
+-->
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="tokens.css">
+<style>
+  body { background: var(--bg); }
+
+  .eyebrow.center {
+    position:absolute; top:340px; left:0; right:0;
+    justify-content:center;
+  }
+
+  /* ── question split (a6 / a7_questions) ─────────────────────────────── */
+  .panel {
+    position:absolute; top:560px; width:430px; height:680px;
+    background:var(--surface-2); border:1px solid var(--border);
+    border-radius:var(--radius);
+  }
+  .panel.pl { left:90px; }
+  .panel.pr { left:560px; }
+  .qcol {
+    position:absolute; inset:0; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; padding:0 32px;
+    text-align:center;
+  }
+  .qline {
+    position:relative; font-family:"JetBrains Mono",monospace;
+    font-weight:300; font-size:56px; line-height:1.3;
+    letter-spacing:-0.02em; color:var(--text); white-space:nowrap;
+  }
+  .strike {
+    position:absolute; left:-6px; right:-6px; top:calc(50% - 2px);
+    height:4px; background:var(--text-muted);
+    transform-origin:left center; transform:scaleX(0);
+  }
+  .vs {
+    position:absolute; left:494px; top:870px; width:92px; height:60px;
+    display:flex; align-items:center; justify-content:center;
+    background:var(--surface-2); border:1px solid var(--border);
+    border-radius:10px;
+    font-family:"JetBrains Mono",monospace; font-size:26px;
+    letter-spacing:var(--track-term); color:var(--text-dim);
+  }
+  .x2wrap { margin-top:48px; }
+  .x2 {
+    display:inline-flex; align-items:center;
+    border:1px solid var(--border); background:rgba(21,22,25,0.6);
+    border-radius:12px; padding:14px 32px;
+    font-family:"JetBrains Mono",monospace; font-weight:400; font-size:46px;
+    font-variant-numeric:tabular-nums; letter-spacing:-0.02em;
+    color:var(--accent);
+  }
+
+  .caret {
+    display:inline-block; width:0.55ch; height:0.92em;
+    background:currentColor; vertical-align:-0.10em; margin-left:3px;
+  }
+
+  /* ── a3 thesis: chat box vs footage slot ────────────────────────────── */
+  .collabel {
+    position:absolute; top:500px; width:430px;
+    display:flex; align-items:center; gap:14px;
+    font-family:"JetBrains Mono",monospace; font-size:var(--t-micro);
+    text-transform:uppercase; letter-spacing:var(--track-term);
+    color:var(--text-dim);
+  }
+  .collabel.rgt { color:var(--text-muted); }
+  .sq { width:11px; height:11px; flex:none; background:var(--border-strong); }
+  .sq.acc { background:var(--accent); }
+
+  .chat {
+    position:absolute; left:90px; top:552px; width:430px; height:748px;
+    background:var(--surface-2); border:1px solid var(--border);
+    border-radius:var(--radius); overflow:hidden;
+  }
+  .chathead {
+    display:flex; align-items:center; gap:10px; height:60px; padding:0 24px;
+    border-bottom:1px solid var(--border);
+  }
+  .chathead .wsq { width:10px; height:10px; background:var(--border-strong); }
+  .chathead .lbl {
+    margin-left:10px; font-family:"JetBrains Mono",monospace; font-size:22px;
+    text-transform:uppercase; letter-spacing:var(--track-term);
+    color:var(--text-dim);
+  }
+  .chatbody { padding:30px 26px; }
+  .bub {
+    margin-left:auto; max-width:310px; min-height:126px;
+    background:var(--surface-3); border-radius:14px 14px 4px 14px;
+    padding:20px 24px; font-size:30px; line-height:1.45; color:var(--text);
+  }
+  .ans { margin-top:30px; }
+  .anslabel {
+    display:flex; align-items:center; gap:10px;
+    font-family:"JetBrains Mono",monospace; font-size:22px;
+    text-transform:uppercase; letter-spacing:var(--track-term);
+    color:var(--text-dim);
+  }
+  .anslabel .sq { width:9px; height:9px; }
+  .anstxt { margin-top:14px; font-size:30px; line-height:1.45; color:var(--text-muted); }
+  .bar { height:16px; border-radius:8px; background:var(--surface-3); margin-top:16px; }
+
+  .slot {
+    position:absolute; left:560px; top:552px; width:430px; height:748px;
+    background:var(--surface); border:1px solid var(--border);
+    border-radius:8px;
+  }
+  /* hairline frame drawn just OUTSIDE FOOTAGE_RECT (571,563,408,726) */
+  .slotframe {
+    position:absolute; left:9px; top:9px; right:9px; bottom:9px;
+    border:1px solid var(--border);
+  }
+  .slotlabel {
+    position:absolute; inset:0; display:flex; align-items:center;
+    justify-content:center;
+    font-family:"JetBrains Mono",monospace; font-size:var(--t-micro);
+    text-transform:uppercase; letter-spacing:var(--track-term);
+    color:var(--text-dim);
+  }
+
+  /* ── a7_strike: centered strike moment ──────────────────────────────── */
+  .smoment {
+    position:absolute; left:90px; right:90px; top:0; height:1920px;
+    display:flex; flex-direction:column; align-items:center;
+    justify-content:center; gap:74px;
+  }
+  .sword {
+    position:relative; font-family:"JetBrains Mono",monospace;
+    font-weight:300; font-size:92px; letter-spacing:-0.03em;
+    color:var(--text); white-space:nowrap;
+  }
+  .sword .strike { height:5px; top:calc(50% - 2.5px); }
+  .xmk {
+    position:absolute; right:-70px; top:calc(50% - 26px);
+    font-size:44px; font-weight:400; letter-spacing:0;
+    color:var(--text-dim);
+  }
+
+  /* ── a9_2007: era split ─────────────────────────────────────────────── */
+  .vdiv {
+    position:absolute; left:539px; top:560px; width:1px; height:740px;
+    background:linear-gradient(180deg, transparent, var(--border-strong) 18%,
+      var(--border-strong) 82%, transparent);
+    transform-origin:center;
+  }
+  .era { position:absolute; top:520px; width:420px; }
+  .era.el { left:90px; }
+  .era.er { left:570px; }
+  .erahead {
+    font-family:"JetBrains Mono",monospace; font-weight:300; font-size:76px;
+    letter-spacing:-0.03em; font-variant-numeric:tabular-nums;
+    color:var(--text);
+  }
+  .erahead.old { color:var(--text-muted); }
+  .erarule { height:1px; margin-top:26px;
+    background:linear-gradient(90deg, var(--border), transparent); }
+  .pain {
+    display:flex; align-items:center; gap:16px; margin-top:52px;
+    font-family:"JetBrains Mono",monospace; font-size:30px;
+    text-transform:uppercase; letter-spacing:var(--track-term);
+    color:var(--text-dim); white-space:nowrap;
+  }
+  .quitchip {
+    position:relative; display:inline-flex; align-items:center; gap:14px;
+    margin-top:56px; border:1px solid var(--border);
+    background:rgba(21,22,25,0.6); border-radius:10px; padding:16px 26px;
+    font-family:"JetBrains Mono",monospace; font-size:27px;
+    text-transform:uppercase; letter-spacing:var(--track-term);
+    color:var(--text-muted);
+  }
+  .quitchip .strike { left:10px; right:10px; }
+  .nowline {
+    position:absolute; top:398px; left:0; display:flex; align-items:center;
+    gap:18px; font-size:34px; color:var(--text); white-space:nowrap;
+  }
+</style>
+</head>
+<body>
+  <div class="bg-grid"></div>
+  <div id="root"></div>
+<script>
+const Q = new URLSearchParams(location.search);
+const T = parseFloat(Q.get('t') || '0');
+const CFG = Q.get('cfg') || 'a6_mistake';
+
+/* ── deterministic easing: cubic-bezier(0.16,1,0.3,1) solved in JS ─────── */
+function bez(p1x,p1y,p2x,p2y){
+  const cx=3*p1x, bx=3*(p2x-p1x)-cx, ax=1-cx-bx;
+  const cy=3*p1y, by=3*(p2y-p1y)-cy, ay=1-cy-by;
+  const sx=u=>((ax*u+bx)*u+cx)*u, sy=u=>((ay*u+by)*u+cy)*u;
+  const dx=u=>(3*ax*u+2*bx)*u+cx;
+  return x=>{
+    if(x<=0)return 0; if(x>=1)return 1;
+    let u=x;
+    for(let i=0;i<8;i++){const d=dx(u); if(Math.abs(d)<1e-6)break;
+      u-=(sx(u)-x)/d; u=Math.max(0,Math.min(1,u));}
+    return sy(u);
+  };
+}
+const ease = bez(0.16,1,0.3,1);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const p=(t,a,b)=>clamp((t-a)/(b-a),0,1);
+const lerp=(a,b,x)=>a+(b-a)*x;
+
+const rise=(a,d=0.42,dist=24)=>{const e=ease(p(T,a,a+d));
+  return `opacity:${e.toFixed(4)};transform:translateY(${lerp(dist,0,e).toFixed(2)}px);`;};
+const fade=(a,d=0.42)=>`opacity:${ease(p(T,a,a+d)).toFixed(4)};`;
+
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+/* linear typing at cps chars/sec; block caret while mid-type */
+function typeSpan(text,a,cps){
+  const n=clamp(Math.floor((T-a)*cps),0,text.length);
+  const caret=(T>=a && n<text.length)?'<span class="caret"></span>':'';
+  return esc(text.slice(0,n))+caret;
+}
+
+/* accent selection: ?accent= overrides the per-config default */
+const ACC={arctic:1,lava:1,vaporwave:1,burst:1,rosegold:1,oceanic:1,
+           aurora:1,voltage:1,nebula:1};
+const DEF_ACC={a3_thesis:'nebula',a6_mistake:'oceanic',a7_questions:'aurora',
+               a7_strike:'aurora',a9_2007:'rosegold'};
+const DEF_IDX={a3_thesis:'01',a6_mistake:'01',a7_questions:'01',
+               a7_strike:'01',a9_2007:'01'};
+const accName=ACC[Q.get('accent')]?Q.get('accent'):(DEF_ACC[CFG]||'oceanic');
+document.documentElement.style.setProperty('--accent',`var(--accent-${accName})`);
+const IDX=Q.get('idx')||DEF_IDX[CFG]||'01';
+
+const root=document.getElementById('root');
+const eyebrow=txt=>`<div class="eyebrow center" style="${rise(0.10)}">
+  <span class="idx">${IDX}</span><span>${txt}</span></div>`;
+
+/* multi-line question block: optional typing, optional per-line strike
+   (60ms stagger), lines rise staggered when not typed */
+function qBlock(lines,{typeA=null,cps=16,strikeA=null,landA=null,color=null}={}){
+  const total=lines.join('').length;
+  const typedTotal=typeA==null?total:clamp(Math.floor((T-typeA)*cps),0,total);
+  let consumed=0, out='';
+  lines.forEach((ln,i)=>{
+    const take=clamp(typedTotal-consumed,0,ln.length);
+    const caretHere=typeA!=null && T>=typeA && typedTotal<total &&
+      typedTotal>=consumed && typedTotal<consumed+ln.length;
+    consumed+=ln.length;
+    let styles=[], strikeHtml='';
+    if(color) styles.push(`color:${color}`);
+    if(strikeA!=null){
+      const e=ease(p(T,strikeA+i*0.06,strikeA+i*0.06+0.38));
+      strikeHtml=`<span class="strike" style="transform:scaleX(${e.toFixed(4)})"></span>`;
+      styles.push(`opacity:${lerp(1,0.42,e).toFixed(4)}`);
+    }
+    if(landA!=null) styles.push(rise(landA+i*0.06));
+    const txt=typeA==null?esc(ln):
+      esc(ln.slice(0,take))+(caretHere?'<span class="caret"></span>':'');
+    out+=`<div class="qline" style="${styles.join(';')}">${txt}${strikeHtml}</div>`;
+  });
+  return out;
+}
+
+/* ── a6_mistake / a7_questions: the question split ─────────────────────── */
+function questionSplit({eb,left,right,rightAccent,chip}){
+  const leftHtml=qBlock(left,{typeA:0.70,cps:16,strikeA:2.45});
+  const rightHtml=qBlock(right,{landA:2.95,
+    color:rightAccent?'var(--accent)':'var(--text)'});
+  let chipHtml='';
+  if(chip){
+    const e=ease(p(T,4.30,4.72));
+    const pulse=ease(p(T,4.95,5.20))*(1-ease(p(T,5.20,5.55)));
+    const sc=(1+0.06*pulse).toFixed(4);
+    chipHtml=`<div class="x2wrap" style="opacity:${e.toFixed(4)};
+      transform:translateY(${lerp(24,0,e).toFixed(2)}px) scale(${sc})">
+      <span class="x2">2×</span></div>`;
+  }
+  root.innerHTML=eyebrow(eb)+
+    `<div class="panel pl" style="${rise(0.22)}"><div class="qcol">${leftHtml}</div></div>
+     <div class="panel pr" style="${rise(0.28)}"><div class="qcol">${rightHtml}${chipHtml}</div></div>
+     <div class="vs" style="${fade(0.55,0.35)}">VS</div>`;
+}
+
+/* ── a3_thesis: chat box vs footage slot ───────────────────────────────── */
+function a3Thesis(){
+  const dimF=lerp(1,0.35,ease(p(T,4.6,6.4)));               // left dims late
+  const lblE=ease(p(T,0.30,0.72));
+  const cardE=ease(p(T,0.40,0.82));
+  const q='write a follow-up email to my lead';
+  root.innerHTML=eyebrow('// chat box vs agents')+
+    `<div class="collabel" style="left:90px;opacity:${(lblE*dimF).toFixed(4)};
+       transform:translateY(${lerp(24,0,lblE).toFixed(2)}px)">
+       <span class="sq"></span><span>typing into a chat box</span></div>
+     <div class="collabel rgt" style="left:560px;opacity:${fadeN(0.30,0.42)}">
+       <span class="sq acc"></span><span>agents · working</span></div>
+     <div class="chat" style="opacity:${(cardE*dimF).toFixed(4)};
+       transform:translateY(${lerp(24,0,cardE).toFixed(2)}px)">
+       <div class="chathead"><span class="wsq"></span><span class="wsq"></span>
+         <span class="wsq"></span><span class="lbl">chat</span></div>
+       <div class="chatbody">
+         <div class="bub">${typeSpan(q,0.9,24)}</div>
+         <div class="ans" style="${rise(2.75,0.42,18)}">
+           <div class="anslabel"><span class="sq"></span><span>assistant</span></div>
+           <div class="anstxt">Sure — here's a draft:</div>
+         </div>
+         <div class="bar" style="width:100%;${rise(3.05)}"></div>
+         <div class="bar" style="width:84%;${rise(3.11)}"></div>
+         <div class="bar" style="width:58%;${rise(3.17)}"></div>
+       </div>
+     </div>
+     <div class="slot" style="opacity:${fadeN(0.45,0.42)}">
+       <div class="slotframe"></div>
+       <div class="slotlabel">// stage footage</div>
+     </div>`+
+    (Q.get('probe')==='1'?`<div style="position:absolute;left:571px;top:563px;
+       width:408px;height:726px;background:rgba(255,0,255,0.45)"></div>`:'');
+}
+function fadeN(a,d){return ease(p(T,a,a+d)).toFixed(4);}
+
+/* ── a7_strike: centered double strike, nothing lands ──────────────────── */
+function a7Strike(){
+  const words=[
+    {w:'SMARTER',    riseA:0.30, strikeA:1.30, xA:1.72},
+    {w:'SECRET TECH',riseA:0.42, strikeA:1.95, xA:2.37},
+  ];
+  root.innerHTML=`<div class="smoment">`+words.map(o=>{
+    const en=ease(p(T,o.riseA,o.riseA+0.42));
+    const st=ease(p(T,o.strikeA,o.strikeA+0.40));
+    return `<div class="sword" style="opacity:${(en*lerp(1,0.42,st)).toFixed(4)};
+      transform:translateY(${lerp(26,0,en).toFixed(2)}px)">${o.w}
+      <span class="strike" style="transform:scaleX(${st.toFixed(4)})"></span>
+      <span class="xmk" style="opacity:${fadeN(o.xA,0.30)}">✕</span></div>`;
+  }).join('')+`</div>`;
+}
+
+/* ── a9_2007: era split ────────────────────────────────────────────────── */
+function a92007(){
+  const items=[
+    {t:'HIRE A VA',      a:1.0},
+    {t:'MANUAL HANDOFFS',a:1.9},
+    {t:'TIME ZONES',     a:3.1},
+  ];
+  const divE=ease(p(T,0.30,0.90));
+  const chipE=ease(p(T,4.05,4.47));
+  const chipSt=ease(p(T,4.85,5.25));
+  root.innerHTML=eyebrow('// automate')+
+    `<div class="vdiv" style="transform:scaleY(${divE.toFixed(4)})"></div>
+     <div class="era el">
+       <div class="erahead old" style="${rise(0.40)}">2007</div>
+       <div class="erarule" style="${fade(0.55)}"></div>
+       ${items.map((it,i)=>`<div class="pain" style="opacity:${fadeN(it.a,0.20)}">
+          <span class="sq"></span><span>${typeSpan(it.t,it.a,14)}</span></div>`).join('')}
+       <div class="quitchip" style="opacity:${(chipE*lerp(1,0.5,chipSt)).toFixed(4)};
+         transform:translateY(${lerp(20,0,chipE).toFixed(2)}px)">
+         <span>quits in month 3</span>
+         <span class="strike" style="transform:scaleX(${chipSt.toFixed(4)})"></span></div>
+     </div>
+     <div class="era er">
+       <div class="erahead" style="${rise(0.48)}">NOW</div>
+       <div class="erarule" style="${fade(0.63)}"></div>
+       <div class="nowline" style="${rise(5.40)}">
+         <span class="sq acc"></span><span>agents do the busy work</span></div>
+     </div>`;
+}
+
+const CONFIGS={
+  a3_thesis:  a3Thesis,
+  a6_mistake: ()=>questionSplit({eb:'// the mistake',
+    left:['WHAT JOB','CAN I','REPLACE?'],
+    right:['WHICH','WORKFLOWS','CAN AI DO?'], rightAccent:true}),
+  a7_questions:()=>questionSplit({eb:'// stop asking',
+    left:['WHO DO I','NEED TO','HIRE?'],
+    right:["WHAT'S MY",'REVENUE','PER HEAD?'], rightAccent:false, chip:true}),
+  a7_strike:  a7Strike,
+  a9_2007:    a92007,
+};
+(CONFIGS[CFG]||CONFIGS.a6_mistake)();
+</script>
+</body>
+</html>

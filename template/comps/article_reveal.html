@@ -1,0 +1,266 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../../../comps/fonts/fonts.css">
+<link rel="stylesheet" href="../../../comps/tokens.css">
+<style>
+  /* ARTICLE REVEAL — newsprint panel + highlighter sweep + push into the stat.
+     Config-driven: ?a=cloudflare|salesforce|anthropic, ?t=<seconds>.
+     Deterministic — every value is a pure function of t, no CSS animations, so
+     any frame renders in isolation. */
+
+  body { background: var(--bg); }
+  .stage { position:absolute; inset:0; overflow:hidden; }
+
+  .field {
+    position:absolute; inset:0;
+    perspective: 1700px;
+    perspective-origin: 50% 42%;
+    display:flex; align-items:center; justify-content:center;
+  }
+  /* will-change pins a compositing layer for the whole comp. Without it Chrome
+     drops the layer the instant opacity reaches exactly 1.0 and rasterises the
+     3D transform down a different path — the panel snaps ~20px right / 36px
+     down on that single frame. Correctness, not perf. Do not strip. */
+  .panelwrap { transform-style: preserve-3d; will-change: opacity, transform; }
+
+  .panel {
+    position: relative;
+    border-radius: 2px;                 /* newsprint is cut, not rounded */
+    overflow: hidden;
+    background: #EFE8D8;
+    transform-origin: 50% 50%;
+    will-change: transform, filter;
+    box-shadow:
+      0 60px 120px -40px rgba(0,0,0,0.95),
+      0 20px 50px -20px rgba(0,0,0,0.8);
+    /* torn bottom edge — reads as a clipping rather than a screenshot crop */
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath fill='%23fff' d='M0,0 H100 V97.1 L96.4,98.6 L92.8,97.4 L89.1,98.9 L85.6,97.7 L81.9,99.2 L78.3,97.9 L74.7,99.4 L71.0,98.1 L67.4,99.5 L63.8,98.3 L60.1,99.6 L56.5,98.4 L52.9,99.7 L49.2,98.2 L45.6,99.5 L42.0,98.0 L38.3,99.3 L34.7,97.8 L31.1,99.1 L27.4,97.6 L23.8,98.9 L20.2,97.4 L16.5,98.7 L12.9,97.2 L9.3,98.5 L5.6,97.0 L2.0,98.3 L0,97.2 Z'/%3E%3C/svg%3E");
+    -webkit-mask-size: 100% 100%;
+    -webkit-mask-repeat: no-repeat;
+  }
+  .panel img { display:block; width:100%; }
+
+  .paper-tint { position:absolute; inset:0; background:#E8DFC8; mix-blend-mode:multiply; }
+  .grain {
+    position:absolute; inset:0;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.55' numOctaves='5' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-size:260px 260px; mix-blend-mode:multiply;
+  }
+  .halftone {
+    position:absolute; inset:0;
+    background-image: radial-gradient(circle, rgba(60,44,20,0.55) 0.6px, transparent 0.9px);
+    background-size:3px 3px; mix-blend-mode:multiply;
+  }
+  .paper-edge { position:absolute; inset:0; pointer-events:none; }
+
+  /* highlighter band — multiply so the words stay readable underneath */
+  .hl {
+    position:absolute; background: var(--accent);
+    mix-blend-mode: multiply; opacity: 0.55;
+    border-radius: 3px; transform-origin: 0% 50%;
+  }
+
+  .veil { position:absolute; inset:0; background: var(--bg); }
+
+  .stat { position:absolute; left:0; right:0; text-align:center; will-change:opacity; }
+  .eyebrow { justify-content:center; margin-bottom:34px; }
+  .numeral { font-size: 250px; }
+  .unit {
+    margin-top:30px; font-family:"JetBrains Mono",monospace;
+    font-size:var(--t-micro); text-transform:uppercase;
+    letter-spacing:var(--track-term); color:var(--text-dim);
+  }
+  .src {
+    margin-top:54px; font-family:"JetBrains Mono",monospace;
+    font-size:22px; text-transform:uppercase;
+    letter-spacing:var(--track-term); color:var(--text-dim);
+  }
+</style>
+</head>
+<body>
+  <div class="bg-grid" id="grid"></div>
+  <div class="stage">
+    <div class="field">
+      <div class="panelwrap" id="wrap">
+        <div class="panel" id="panel">
+          <img id="art">
+          <div class="paper-tint" id="tint"></div>
+          <div class="grain" id="grain"></div>
+          <div class="halftone" id="half"></div>
+          <div id="hls"></div>
+          <div class="paper-edge" id="edge"></div>
+        </div>
+      </div>
+    </div>
+    <div class="veil" id="veil"></div>
+
+    <div class="stat" id="stat">
+      <div class="eyebrow"><span class="idx" id="ebIdx"></span><span id="ebTxt"></span></div>
+      <div class="numeral mono" id="num">0</div>
+      <div class="unit" id="unit"></div>
+      <div class="src" id="src"></div>
+    </div>
+  </div>
+
+<script>
+/* ── configs ────────────────────────────────────────────────────────────────
+   `hl` rects are FRACTIONS of the panel image, measured by column-ink analysis
+   on the asset — never eyeballed. A 2% guess reads as visibly off-register.   */
+const CONFIGS = {
+  cloudflare: {
+    img: '../assets/cloudflare_article.png', imgW: 1700, imgH: 1464, panelW: 940,
+    accent: '--accent-lava',
+    hl: [ {x:701/1700, w:(1218-701)/1700, y:526/1464, h:46/1464} ],
+    idx:'02', eyebrow:'// the stakes',
+    value: 1100, unit:'roles cut · cloudflare', src:'» techcrunch · may 8 2026',
+  },
+  salesforce: {
+    img: '../assets/salesforce_article.png', imgW: 1290, imgH: 774, panelW: 900,
+    accent: '--accent-lava',
+    // "cut 4,000" on line 2, "customer service jobs" on line 3
+    hl: [ {x:864/1290, w:(1199-864)/1290, y:254/774, h:88/774},
+          {x: 42/1290, w:(854- 42)/1290, y:350/774, h:88/774} ],
+    idx:'03', eyebrow:'// the stakes',
+    value: 4000, unit:'support roles cut · salesforce', src:'» fortune · sep 2 2025',
+  },
+  anthropic: {
+    img: '../assets/anthropic_tweet.png', imgW: 1080, imgH: 1869, panelW: 640,
+    accent: '--accent-lava',
+    // a tweet, not a newspaper — no paper treatment, no torn edge, keep the
+    // render's own rounded dark card and alpha shadow
+    paper: 0, bare: true, hlBlend: 'screen',
+    hl: [ {x:125/1080, w:(347-125)/1080, y:398/1869, h:38/1869} ],  // "ONE PERSON"
+    idx:'04', eyebrow:'// the stakes',
+    value: 1, countUp: false,
+    unit:'person ran growth marketing · anthropic', src:'» @itsolelehmann · mar 10 2026',
+    // longer beat (6.17s) — hold on the tweet before pushing, there is more to read
+    pushAt: 3.60, sweep: [1.70, 2.10],
+  },
+};
+
+const Q = new URLSearchParams(location.search);
+const T = parseFloat(Q.get('t') || '0');
+const C = CONFIGS[Q.get('a') || 'cloudflare'];
+
+document.documentElement.style.setProperty('--accent', `var(${C.accent})`);
+
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const p=(t,a,b)=>clamp((t-a)/(b-a),0,1);
+const ease=x=>x*x*(3-2*x);
+const out=x=>1-Math.pow(1-x,3);
+const lerp=(a,b,x)=>a+(b-a)*x;
+
+/* ── newsprint strength, one dial. `bare` configs (tweets, UI captures) skip
+      the whole treatment — paper on a dark card just muddies it. ───────────── */
+const PAPER = Q.has('paper') ? parseFloat(Q.get('paper'))
+            : (C.paper !== undefined ? C.paper : 0.85);
+document.getElementById('art').src = C.img;
+const panelEl = document.getElementById('panel');
+
+if (C.bare) {
+  for (const id of ['tint','grain','half']) document.getElementById(id).style.display='none';
+  document.getElementById('edge').style.display='none';
+  panelEl.style.background = 'transparent';
+  panelEl.style.borderRadius = '0';
+  panelEl.style.webkitMaskImage = 'none';      // no torn edge on a tweet
+  panelEl.style.boxShadow = 'none';            // the render carries its own
+} else {
+  document.getElementById('tint').style.opacity  = (0.30+0.42*PAPER).toFixed(3);
+  document.getElementById('grain').style.opacity = (0.06+0.30*PAPER).toFixed(3);
+  document.getElementById('half').style.opacity  = (0.05+0.26*PAPER).toFixed(3);
+  document.querySelector('.panel img').style.filter =
+    `sepia(${(0.20+0.42*PAPER).toFixed(2)}) saturate(${(0.62-0.42*PAPER).toFixed(2)}) `+
+    `contrast(${(1.04+0.10*PAPER).toFixed(2)}) brightness(${(1.02+0.05*PAPER).toFixed(2)})`;
+  document.getElementById('edge').style.boxShadow =
+    `inset 0 0 ${Math.round(70+70*PAPER)}px rgba(84,68,40,${(0.16+0.28*PAPER).toFixed(2)})`;
+}
+
+const PW = C.panelW, PH = PW * C.imgH / C.imgW;
+panelEl.style.width = PW+'px';
+
+/* ── highlighter rects, swept in reading order ────────────────────────────── */
+const [SW_A, SW_B] = C.sweep || [1.20, 1.62];
+const totalW = C.hl.reduce((s,r)=>s+r.w,0);
+let acc = 0;
+const hls = document.getElementById('hls');
+C.hl.forEach(r => {
+  const d = document.createElement('div');
+  d.className = 'hl';
+  // multiply reads as marker on paper; on a dark card it just goes black, so
+  // dark panels lighten instead
+  d.style.mixBlendMode = C.hlBlend || 'multiply';
+  d.style.left = (r.x*100)+'%';  d.style.width  = (r.w*100)+'%';
+  d.style.top  = (r.y*100)+'%';  d.style.height = (r.h*100)+'%';
+  // each rect owns a slice of the sweep proportional to its width, so the
+  // marker moves at a constant speed across lines
+  const a = lerp(SW_A, SW_B, acc/totalW);
+  acc += r.w;
+  const b = lerp(SW_A, SW_B, acc/totalW);
+  const s = out(p(T,a,b));
+  d.style.transform = `scaleX(${s})`;
+  d.style.opacity = s>0 ? 0.55 : 0;
+  hls.appendChild(d);
+});
+
+/* ── phases ───────────────────────────────────────────────────────────────
+   0.00–0.55  panel enters (opacity / scale / position)
+   0.00–2.60  rotation — ONE decelerating curve, spans the entrance
+   1.20–1.62  highlighter sweeps
+   2.60–3.15  push into the highlight
+   3.05–3.45  veil takes the panel back
+   3.15–4.65  numeral counts up, colour ramps                                */
+/* Everything after the entrance keys off PUSH_AT, so a longer beat just holds
+   on the panel for longer instead of stretching the whole build. */
+const PUSH_AT = C.pushAt || 2.60;
+const enter = ease(p(T,0.00,0.55));
+const push  = ease(p(T,PUSH_AT,PUSH_AT+0.55));
+const drift = out(p(T,0.00,PUSH_AT));
+
+const rotY  = lerp(lerp(-18,-2,drift), 0, push);
+const rotX  = lerp(lerp(8,1.5,drift), 0, push);
+const scale = lerp(lerp(0.90,1.0,enter), 1.42, push);
+
+// centre the highlight centroid on the push
+const cx = C.hl.reduce((s,r)=>s+(r.x+r.w/2)*r.w,0)/totalW;
+const cy = C.hl.reduce((s,r)=>s+(r.y+r.h/2)*r.w,0)/totalW;
+const dx = (cx-0.5)*PW, dy = (cy-0.5)*PH;
+const tX = lerp(0, -dx*scale, push);
+const tY = lerp(lerp(60,0,enter), -dy*scale, push);
+
+document.getElementById('wrap').style.opacity = enter;
+document.getElementById('panel').style.transform =
+  `translate3d(${tX}px, ${tY}px, 0) rotateY(${rotY}deg) rotateX(${rotX}deg) scale(${scale})`;
+
+const veilP = ease(p(T,PUSH_AT+0.45,PUSH_AT+0.85));
+/* 0.93 wasn't enough for the high-contrast Fortune serif headline — it read
+   through and competed with the numeral. */
+document.getElementById('veil').style.opacity = veilP * 0.955;
+document.getElementById('panel').style.filter = `blur(${(10*veilP).toFixed(2)}px)`;
+
+const statIn = ease(p(T,PUSH_AT+0.55,PUSH_AT+0.95));
+const stat = document.getElementById('stat');
+stat.style.opacity = statIn;
+stat.style.top = `${lerp(700,660,statIn)}px`;
+document.getElementById('ebIdx').textContent = C.idx;
+document.getElementById('ebTxt').textContent = C.eyebrow;
+document.getElementById('unit').textContent = C.unit;
+document.getElementById('src').textContent = C.src;
+
+/* A count-up from 0 to 1 is not a count-up — small values just land. */
+const cu = (C.countUp === false) ? statIn : out(p(T,PUSH_AT+0.55,PUSH_AT+2.05));
+const numEl = document.getElementById('num');
+numEl.textContent = (C.countUp === false ? C.value : Math.round(C.value*cu)).toLocaleString();
+if (C.countUp === false) numEl.style.transform = `scale(${lerp(0.86,1,statIn).toFixed(3)})`;
+const accent = getComputedStyle(document.documentElement).getPropertyValue(C.accent).trim();
+const m = accent.match(/#(..)(..)(..)/);
+const c1 = m ? [parseInt(m[1],16),parseInt(m[2],16),parseInt(m[3],16)] : [246,119,35];
+const c0 = [231,232,233];
+document.getElementById('num').style.color =
+  `rgb(${c0.map((c,i)=>Math.round(lerp(c,c1[i],cu))).join(',')})`;
+
+document.getElementById('grid').style.opacity = 0.55*(1-0.4*veilP);
+</script>
+</body>
+</html>

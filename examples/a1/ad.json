@@ -1,0 +1,103 @@
+{
+  "_": "Every per-ad constant lives here. Tools read this; nothing else is edited.",
+
+  "name": "a1",
+  "source": "a1_source.mov",
+  "fps": 30,
+  "width": 1080,
+  "height": 1920,
+
+  "_cut": "Keep-ranges in SOURCE time. Boundaries must be set acoustically (see traps.md #1-3), not from whisper word timings.",
+  "cut": {
+    "keeps": [
+      [2.680, 6.555], [8.905, 13.935], [14.665, 19.855], [19.985, 26.155],
+      [26.565, 35.475], [35.985, 44.935], [45.325, 49.290], [50.970, 57.015],
+      [58.720, 64.080], [67.430, 73.235], [73.545, 88.800]
+    ]
+  },
+
+  "_reframe": "Anchors are MEASURED on the source, per speaker — never copied between ads. Only zoom is keyframed; x/y derive from it.",
+  "reframe": {
+    "eye_y": 1160,
+    "face_x": 1060,
+    "eye_frac": 0.34,
+    "segments": [
+      [0.000,  3.875, 1.34, 1.42, []],
+      [3.875,  8.905, 1.22, 1.28, []],
+      [8.905, 14.095, 1.44, 1.50, []],
+      [14.095, 20.265, 1.24, 1.31, []],
+      [20.265, 29.175, 1.46, 1.54, []],
+      [29.175, 38.125, 1.23, 1.34, []],
+      [38.125, 42.090, 1.52, 1.58, []],
+      [42.090, 48.135, 1.30, 1.37, []],
+      [48.135, 53.495, 1.24, 1.30, []],
+      [53.495, 59.300, 1.42, 1.48, []],
+      [59.300, 74.555, 1.26, 1.34, [[67.865, 1.50, 0.22]]]
+    ]
+  },
+
+  "_duration": "Final length. Longer than the plate when an end card holds past it.",
+  "duration": 77.90,
+
+  "_timeline": "Everything composited over the plate, in order. `at` is deliberately EARLIER than the beat boundary so a card covers its own cut (traps.md #8).",
+  "timeline": [
+    {"kind": "card",    "comp": "article_reveal", "cfg": "cloudflare", "at": 3.550,  "until": 8.583,  "dur": 5.02},
+    {"kind": "card",    "comp": "article_reveal", "cfg": "salesforce", "at": 8.583,  "until": 13.783, "dur": 5.19},
+    {"kind": "card",    "comp": "article_reveal", "cfg": "anthropic",  "at": 13.783, "until": 20.265, "dur": 6.17},
+    {"kind": "card",    "comp": "cards",          "cfg": "offer",      "at": 37.850, "until": 42.090, "dur": 3.97},
+    {"kind": "card",    "comp": "cards",          "cfg": "end",        "at": 67.800, "until": null,   "dur": 10.10},
+    {"kind": "overlay", "comp": "overlays",       "at": 23.200, "until": 29.300, "dur": 6.10},
+    {"kind": "overlay", "comp": "overlays",       "at": 35.700, "until": 38.240, "dur": 2.55},
+    {"kind": "overlay", "comp": "overlays",       "at": 41.900, "until": 67.600, "dur": 25.70},
+    {"kind": "caption", "comp": "captions",       "at": 0.000,  "until": 3.550,  "dur": 3.55},
+    {"kind": "caption", "comp": "captions",       "at": 3.550,  "until": 20.265, "dur": 16.715},
+    {"kind": "caption", "comp": "captions",       "at": 20.265, "until": 37.850, "dur": 17.60},
+    {"kind": "caption", "comp": "captions",       "at": 37.850, "until": 42.090, "dur": 4.24},
+    {"kind": "caption", "comp": "captions",       "at": 42.090, "until": 67.800, "dur": 25.71},
+    {"kind": "caption", "comp": "captions",       "at": 67.800, "until": null,   "dur": 10.10}
+  ],
+
+  "_captions": "chunk_max_chars keeps every caption on one line. y_low clears full-frame cards — MEASURE it per ad, do not reuse.",
+  "captions": {
+    "style": "accent",
+    "chunk_max_chars": 26,
+    "chunk_max_words": 4,
+    "pause_break": 0.28,
+    "y_high": 1195,
+    "y_low": 1500,
+    "keywords": ["AI","agent","agents","masterclass","Thursday","free","live","now","200","seat","seats"],
+    "fixes": [[" ,000", ",000"], [" %", "%"], ["master class", "masterclass"]]
+  },
+
+  "_accents": "Section accent by output time. Boundaries must match the CARD accents so captions over a card inherit the card's colour.",
+  "accents": [
+    [20.265, "lava"], [29.175, "oceanic"], [37.850, "rosegold"],
+    [42.090, "burst"], [67.800, "arctic"], [999, "burst"]
+  ],
+
+  "audio": {
+    "_vo": "VO conditioning. Measure the source first — a1's was 25dB under target and needed denoise BEFORE gain.",
+    "vo": {
+      "highpass": 80, "denoise_nr": 14, "denoise_nf": -72,
+      "comp_threshold": "-26dB", "comp_ratio": 2.5,
+      "gain_db": 18, "limit": 0.63
+    },
+    "bed": {"file": "audio/bed_opt3.wav", "db": -17,
+            "duck": {"threshold": 0.025, "ratio": 12, "attack": 15, "release": 450}},
+    "target": {"lufs": -14, "tp": -1, "lra": 11},
+    "_sfx": "Cue times derive from card offset + the comp's own phase maths — never eyeballed against the video.",
+    "sfx": {
+      "samples": {"paper": "paper.wav", "whoosh": "whoosh.wav", "sweep": "sweep.wav",
+                  "impact": "impact.wav", "tick": "tick.wav"},
+      "cues": [
+        ["paper",  3.550,  -13], ["paper",  8.583, -13], ["paper", 13.783, -13],
+        ["whoosh", 37.850, -18], ["whoosh", 67.800, -16],
+        ["sweep",  4.750,  -22], ["sweep",  9.783, -22], ["sweep", 15.483, -22],
+        ["impact", 8.200,  -14], ["impact", 13.233, -14], ["impact", 19.433, -14],
+        ["impact", 68.200, -17],
+        ["tick", 23.400, -18], ["tick", 27.100, -18], ["tick", 35.900, -18],
+        ["tick", 42.300, -18], ["tick", 48.300, -18], ["tick", 53.700, -18]
+      ]
+    }
+  }
+}

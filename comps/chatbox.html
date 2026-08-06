@@ -1,0 +1,234 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!--
+  chatbox.html — generic brand-neutral chat element (ALPHA OVERLAY, transparent).
+  Part of the shared comp library (docs/05_COMP_LIBRARY.md). Render with ALPHA=1
+  (--default-background-color=00000000). Deterministic: every animated value is
+  a pure function of ?t — no CSS animations, no rAF, no randomness.
+
+  THE BEAT: a user question types out, a plausible generic 2-line answer fades
+  in, then... nothing. A caret blinks in an empty input bar and the panel dims.
+  The emptiness IS the message (chatbots wait; agents work). No exit — holds
+  forever, the pipeline cuts.
+
+  QUERY PARAMS
+    t=<seconds>     frame time (required by the render contract; default 0)
+    cfg=<name>      a5_cameo | a3_embed        (default a5_cameo)
+    accent=<name>   arctic|lava|vaporwave|burst|rosegold|oceanic|aurora|voltage|nebula
+                    overrides the per-config default (a5_cameo→burst,
+                    a3_embed→nebula). Accepted per contract but deliberately
+                    near-unused — the chat box is the lifeless side of the
+                    argument; only the tiny "assistant" status square tints.
+    q=<urlenc>      override the user question text
+    dim=<0..1>      override final dim depth (a5_cameo 0.20 · a3_embed 0.65)
+
+  CONFIG TIMELINES (settled == safe hold; all curves clamp, hold forever)
+    a5_cameo   standalone, centered panel x:130 y:480 w:820 h:880 (inside safe
+               area x:[90,990] y:[280,1460]).
+               0.00–0.48 panel rises · 0.30 bubble rises · 0.55 question types
+               @24cps (ends ~2.10) · 2.55/2.61 answer label+text rise (60ms
+               stagger) · 3.90 input caret starts blinking (0.53s on/off) ·
+               5.20–5.90 panel dims 20% (scrim) · settled 5.9
+    a3_embed   panel geometry EXACTLY vs_split a3_thesis's left chat:
+               x:90 y:552 w:430 h:748, opaque surface (covers the inline
+               placeholder chat vs_split draws). Beats mirror vs_split
+               a3_thesis so compositing at the SAME segment t0 stays
+               frame-aligned:
+               0.40–0.82 panel rises (vs_split cardE) · 0.90 question types
+               @24cps (ends ~2.44) · 2.75/2.81 answer label+text rise ·
+               3.90 caret blinks · 4.60–6.40 dims 65% (matches vs_split's
+               left-dim window/depth) · settled 6.5
+
+  COORDINATION NOTE (vs_split.html header read 2026-08-03): its FOOTAGE_RECT
+  x:571 y:563 w:408 h:726 is the RIGHT-side stage-footage slot, not the chat
+  side. The chat lives in the LEFT panel at x:90 y:552 w:430 h:748 — a3_embed
+  matches that rect. The assignment's fallback rect (x=90 y=560 w=900 h=800)
+  was NOT used because vs_split's header exists and documents the real
+  geometry. vs_split currently draws its own placeholder chat (bars for the
+  answer); this comp composites opaquely on top of it, upgrading the beat to
+  real answer copy + caret + dim without touching vs_split.
+
+  Safe area respected. Ease: cubic-bezier(0.16,1,0.3,1) solved in JS. 60ms
+  stagger on the answer pair. Durations 300–600ms. The caret blink is a
+  deterministic square wave of t (floor((t-caretA)/0.53) % 2).
+-->
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="tokens.css">
+<style>
+  /* transparent — this comp only renders as an alpha overlay track */
+  html, body { background: transparent; }
+
+  .panel {
+    position:absolute;
+    border:1px solid var(--border);
+    border-radius:var(--radius);
+    overflow:hidden;
+    will-change:opacity,transform;
+  }
+  /* cameo floats over footage → house translucent overlay surface;
+     embed must fully COVER vs_split's inline chat → opaque surface */
+  .panel.lg { background:rgba(21,22,25,0.92); }
+  .panel.sm { background:var(--surface-2); }
+
+  .chathead { display:flex; align-items:center; border-bottom:1px solid var(--border); }
+  .lg .chathead { height:76px; padding:0 34px; gap:12px; }
+  .sm .chathead { height:60px; padding:0 24px; gap:10px; }
+  .wsq { background:var(--border-strong); flex:none; }
+  .lg .wsq { width:12px; height:12px; }
+  .sm .wsq { width:10px; height:10px; }
+  .chathead .lbl {
+    font-family:"JetBrains Mono",monospace; text-transform:uppercase;
+    letter-spacing:var(--track-term); color:var(--text-dim);
+  }
+  .lg .lbl { margin-left:14px; font-size:24px; }
+  .sm .lbl { margin-left:10px; font-size:22px; }
+
+  .lg .chatbody { padding:44px; }
+  .sm .chatbody { padding:30px 26px; }
+
+  /* user bubble — right-aligned, sans body */
+  .bub {
+    margin-left:auto; background:var(--surface-3); color:var(--text);
+    will-change:opacity,transform;
+  }
+  .lg .bub { max-width:560px; min-height:160px; border-radius:16px 16px 4px 16px;
+             padding:26px 30px; font-size:36px; line-height:1.5; }
+  .sm .bub { max-width:310px; min-height:126px; border-radius:14px 14px 4px 14px;
+             padding:20px 24px; font-size:30px; line-height:1.45; }
+
+  .lg .ans { margin-top:40px; }
+  .sm .ans { margin-top:30px; }
+  .anslabel {
+    display:flex; align-items:center;
+    font-family:"JetBrains Mono",monospace; text-transform:uppercase;
+    letter-spacing:var(--track-term); color:var(--text-dim);
+  }
+  .lg .anslabel { gap:12px; font-size:24px; }
+  .sm .anslabel { gap:10px; font-size:22px; }
+  .anslabel .sq { background:var(--accent); flex:none; }
+  .lg .anslabel .sq { width:11px; height:11px; }
+  .sm .anslabel .sq { width:9px; height:9px; }
+  .anstxt { color:var(--text-muted); }
+  .lg .anstxt { margin-top:16px; font-size:36px; line-height:1.5; }
+  .sm .anstxt { margin-top:14px; font-size:30px; line-height:1.45; }
+
+  /* empty input bar — where the human is supposed to type again */
+  .inputbar { position:absolute; left:0; right:0; bottom:0;
+              border-top:1px solid var(--border); }
+  .lg .inputbar { height:104px; }
+  .sm .inputbar { height:84px; }
+
+  /* dim scrim: panel surface fades toward --bg; stays opaque (no footage
+     bleed on the cameo, full coverage of vs_split's chat on the embed) */
+  .scrim { position:absolute; inset:0; }
+
+  /* blinking input caret — sits ABOVE the scrim: still waiting, dimly */
+  .incaret { position:absolute; background:var(--text-muted); }
+  .lg .incaret { left:44px; bottom:32px; width:14px; height:40px; }
+  .sm .incaret { left:26px; bottom:25px; width:11px; height:34px; }
+
+  /* typing caret inside the bubble */
+  .tcaret {
+    display:inline-block; width:0.55ch; height:0.92em;
+    background:currentColor; vertical-align:-0.10em; margin-left:3px;
+  }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const Q = new URLSearchParams(location.search);
+const T = parseFloat(Q.get('t') || '0');
+
+/* ── house ease: cubic-bezier(0.16,1,0.3,1) as a pure function of t ────── */
+function bez(p1x,p1y,p2x,p2y){
+  const cx=3*p1x, bx=3*(p2x-p1x)-cx, ax=1-cx-bx;
+  const cy=3*p1y, by=3*(p2y-p1y)-cy, ay=1-cy-by;
+  const sx=u=>((ax*u+bx)*u+cx)*u, sy=u=>((ay*u+by)*u+cy)*u;
+  const dx=u=>(3*ax*u+2*bx)*u+cx;
+  return x=>{
+    if(x<=0)return 0; if(x>=1)return 1;
+    let u=x;
+    for(let i=0;i<8;i++){const d=dx(u); if(Math.abs(d)<1e-6)break;
+      u-=(sx(u)-x)/d; u=Math.max(0,Math.min(1,u));}
+    return sy(u);
+  };
+}
+const ease = bez(0.16,1,0.3,1);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const p=(t,a,b)=>clamp((t-a)/(b-a),0,1);
+const lerp=(a,b,x)=>a+(b-a)*x;
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+/* linear typing at cps chars/sec; block caret while mid-type */
+function typeSpan(text,a,cps){
+  const n=clamp(Math.floor((T-a)*cps),0,text.length);
+  const caret=(T>=a && n<text.length)?'<span class="tcaret"></span>':'';
+  return esc(text.slice(0,n))+caret;
+}
+
+/* ── configs ───────────────────────────────────────────────────────────── */
+const CONFIGS={
+  a5_cameo:{ accent:'burst', scale:'lg',
+    rect:{x:130,y:480,w:820,h:880},
+    q:'write a follow-up email for this lead',
+    ans:"Sure — here's a draft you can copy, tweak, and send when you're ready.",
+    panelA:0.00, panelD:0.48, bubbleA:0.30, typeA:0.55, cps:24,
+    ansA:2.55, caretA:3.90, dimA:5.20, dimB:5.90, dim:0.20 },
+  a3_embed:{ accent:'nebula', scale:'sm',
+    /* EXACTLY vs_split a3_thesis's left chat panel — see header */
+    rect:{x:90,y:552,w:430,h:748},
+    q:'write a follow-up email for this lead',
+    ans:"Sure — here's a draft you can copy and send.",
+    panelA:0.40, panelD:0.42, bubbleA:0.60, typeA:0.90, cps:24,
+    ansA:2.75, caretA:3.90, dimA:4.60, dimB:6.40, dim:0.65 },
+};
+const CFGN=Q.get('cfg')||'a5_cameo';
+const C=CONFIGS[CFGN]||CONFIGS.a5_cameo;
+
+const ACC={arctic:1,lava:1,vaporwave:1,burst:1,rosegold:1,oceanic:1,
+           aurora:1,voltage:1,nebula:1};
+const accName=ACC[Q.get('accent')]?Q.get('accent'):C.accent;
+document.documentElement.style.setProperty('--accent',`var(--accent-${accName})`);
+
+const QTXT=Q.get('q')!=null?Q.get('q'):C.q;
+const DIM=Q.get('dim')!=null?clamp(parseFloat(Q.get('dim'))||0,0,1):C.dim;
+
+/* ── curves (all clamp → safe hold forever) ────────────────────────────── */
+const panelE=ease(p(T,C.panelA,C.panelA+C.panelD));
+const bubE  =ease(p(T,C.bubbleA,C.bubbleA+0.42));
+const dimE  =ease(p(T,C.dimA,C.dimB));
+const scrim =(DIM*dimE).toFixed(4);
+
+const rise=(a,d=0.42,dist=18)=>{const e=ease(p(T,a,a+d));
+  return `opacity:${e.toFixed(4)};transform:translateY(${lerp(dist,0,e).toFixed(2)}px);`;};
+
+/* caret: deterministic square-wave blink, 0.53s on / 0.53s off */
+const blinkOn=T>=C.caretA && Math.floor((T-C.caretA)/0.53)%2===0;
+const caretOp=blinkOn?lerp(1,0.55,dimE).toFixed(4):'0';
+
+document.getElementById('root').innerHTML=`
+  <div class="panel ${C.scale}" style="left:${C.rect.x}px;top:${C.rect.y}px;
+       width:${C.rect.w}px;height:${C.rect.h}px;
+       opacity:${panelE.toFixed(4)};
+       transform:translateY(${lerp(24,0,panelE).toFixed(2)}px)">
+    <div class="chathead"><span class="wsq"></span><span class="wsq"></span>
+      <span class="wsq"></span><span class="lbl">chat</span></div>
+    <div class="chatbody">
+      <div class="bub" style="opacity:${bubE.toFixed(4)};
+           transform:translateY(${lerp(18,0,bubE).toFixed(2)}px)">${typeSpan(QTXT,C.typeA,C.cps)}</div>
+      <div class="ans">
+        <div class="anslabel" style="${rise(C.ansA)}">
+          <span class="sq"></span><span>assistant</span></div>
+        <div class="anstxt" style="${rise(C.ansA+0.06)}">${esc(C.ans)}</div>
+      </div>
+    </div>
+    <div class="inputbar"></div>
+    <div class="scrim" style="background:rgba(4,5,12,${scrim})"></div>
+    <div class="incaret" style="opacity:${caretOp}"></div>
+  </div>`;
+</script>
+</body>
+</html>

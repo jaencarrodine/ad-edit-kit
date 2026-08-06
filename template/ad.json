@@ -1,0 +1,260 @@
+{
+  "_": "Every per-ad constant lives here. Tools read this; nothing else is edited.",
+  "name": "a1",
+  "source": "a1_source.mov",
+  "fps": 30,
+  "width": 1080,
+  "height": 1920,
+  "_cut": "Keep-ranges in SOURCE time. Boundaries must be set acoustically (see traps.md #1-3), not from whisper word timings.",
+  "cut": {
+    "keeps": [
+      [
+        2.68,
+        6.555
+      ],
+      [
+        8.905,
+        13.935
+      ],
+      [
+        14.665,
+        19.855
+      ],
+      [
+        19.985,
+        26.155
+      ],
+      [
+        26.565,
+        35.475
+      ],
+      [
+        35.985,
+        44.935
+      ],
+      [
+        45.325,
+        49.29
+      ],
+      [
+        50.97,
+        57.015
+      ],
+      [
+        58.72,
+        64.08
+      ],
+      [
+        67.43,
+        73.235
+      ],
+      [
+        73.545,
+        88.8
+      ]
+    ]
+  },
+  "_reframe": "Anchors are MEASURED per ad (tools/anchor.py) and VERIFIED visually - never copied. Segments are STATIC shots (z0==z1) cut between four sizes; long shots change size instantaneously mid-shot (snap dur=0.03) rather than drifting. Two slow moves per ad, no more. Build with tools/reframe_plan.py.",
+  "reframe": {
+    "eye_y": 0,
+    "face_x": 0,
+    "eye_frac": 0.34,
+    "segments": []
+  },
+  "_duration": "Final length. Longer than the plate when an end card holds past it.",
+  "duration": 77.9,
+  "_timeline": "Everything composited over the plate, in order. EMPTY in the template on purpose \u2014 it used to ship a1's card timings, which silently became the starting point for every new ad. `at` is deliberately EARLIER than the beat boundary so a card covers its own cut (traps.md #10). assemble.py derives each frame directory from the timeline INDEX, so APPEND entries; prepending renames the directory it looks for.",
+  "timeline": [],
+  "_captions": "chunk_max_chars keeps every caption on one line. y_low clears full-frame cards \u2014 MEASURE it per ad, do not reuse.",
+  "captions": {
+    "style": "accent",
+    "chunk_max_chars": 26,
+    "chunk_max_words": 4,
+    "pause_break": 0.28,
+    "y_high": 1195,
+    "y_low": 1500,
+    "keywords": [
+      "AI",
+      "agent",
+      "agents",
+      "masterclass",
+      "Thursday",
+      "free",
+      "live",
+      "now",
+      "200",
+      "seat",
+      "seats"
+    ],
+    "fixes": [
+      [
+        " ,000",
+        ",000"
+      ],
+      [
+        " %",
+        "%"
+      ],
+      [
+        "master class",
+        "masterclass"
+      ]
+    ]
+  },
+  "_accents": "Section accent by output time. Boundaries must match the CARD accents so captions over a card inherit the card's colour.",
+  "accents": [
+    [
+      20.265,
+      "lava"
+    ],
+    [
+      29.175,
+      "oceanic"
+    ],
+    [
+      37.85,
+      "rosegold"
+    ],
+    [
+      42.09,
+      "burst"
+    ],
+    [
+      67.8,
+      "arctic"
+    ],
+    [
+      999,
+      "burst"
+    ]
+  ],
+  "audio": {
+    "_vo": "VO conditioning. Measure the source first \u2014 a1's was 25dB under target and needed denoise BEFORE gain.",
+    "vo": {
+      "highpass": 80,
+      "denoise_nr": 14,
+      "denoise_nf": -72,
+      "comp_threshold": "-26dB",
+      "comp_ratio": 2.5,
+      "gain_db": 18,
+      "limit": 0.63
+    },
+    "bed": {
+      "file": "audio/bed_opt3.wav",
+      "db": -17,
+      "duck": {
+        "threshold": 0.025,
+        "ratio": 12,
+        "attack": 15,
+        "release": 450
+      }
+    },
+    "target": {
+      "lufs": -14,
+      "tp": -1,
+      "lra": 11
+    },
+    "_sfx": "Cue times derive from card offset + the comp's own phase maths \u2014 never eyeballed against the video.",
+    "sfx": {
+      "samples": {
+        "paper": "paper.wav",
+        "whoosh": "whoosh.wav",
+        "sweep": "sweep.wav",
+        "impact": "impact.wav",
+        "tick": "tick.wav"
+      },
+      "cues": [
+        [
+          "paper",
+          3.55,
+          -13
+        ],
+        [
+          "paper",
+          8.583,
+          -13
+        ],
+        [
+          "paper",
+          13.783,
+          -13
+        ],
+        [
+          "whoosh",
+          37.85,
+          -18
+        ],
+        [
+          "whoosh",
+          67.8,
+          -16
+        ],
+        [
+          "sweep",
+          4.75,
+          -22
+        ],
+        [
+          "sweep",
+          9.783,
+          -22
+        ],
+        [
+          "sweep",
+          15.483,
+          -22
+        ],
+        [
+          "impact",
+          8.2,
+          -14
+        ],
+        [
+          "impact",
+          13.233,
+          -14
+        ],
+        [
+          "impact",
+          19.433,
+          -14
+        ],
+        [
+          "impact",
+          68.2,
+          -17
+        ],
+        [
+          "tick",
+          23.4,
+          -18
+        ],
+        [
+          "tick",
+          27.1,
+          -18
+        ],
+        [
+          "tick",
+          35.9,
+          -18
+        ],
+        [
+          "tick",
+          42.3,
+          -18
+        ],
+        [
+          "tick",
+          48.3,
+          -18
+        ],
+        [
+          "tick",
+          53.7,
+          -18
+        ]
+      ]
+    }
+  }
+}

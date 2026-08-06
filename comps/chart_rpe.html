@@ -1,0 +1,280 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!--
+  chart_rpe.html — A7 two-line revenue-per-employee chart (FULL-FRAME takeover).
+
+  Every animated value is a pure function of ?t. No CSS animations/transitions,
+  no rAF, no randomness. Same URL -> identical pixels.
+
+  Query params:
+    t=<seconds>        timeline position (required by the renderer)
+    cfg=a7             per-ad config (default: a7 — the only shipper)
+    accent=<name>      arctic|lava|vaporwave|burst|rosegold|oceanic|aurora|
+                       voltage|nebula (default: aurora, A7's proof accent)
+    beat=full|1|2      full (default): one continuous timeline — the old game
+                       draws locked to mid-chart, holds, then at t=breakT the
+                       headcount line BREAKS flat and a dotted accent AGENTS
+                       line forks upward while revenue keeps climbing.
+                       1: standalone old-game render — both lines climb locked
+                          across the full chart, settle, hold forever.
+                       2: standalone break render — fast recap to the break
+                          point, then the divergence. For the ad's second
+                          chart moment ("stopped scaling people…").
+    breakT=<seconds>   full mode only: when the break happens (default 5.0,
+                       clamped >= 3.5 so the old-game draw always resolves).
+
+  Suggested render durations: beat=1 ~3.5s · beat=2 ~4.2s · beat=full breakT+2.4s.
+  Settled/late keyframes: beat=1 t=3.2 · beat=2 t=3.8 · full t=3.2 (old game
+  settled) and t=breakT+2.2 (new game settled).
+
+  All numerals are index values (1x..4x) — no dollar figures. "ILLUSTRATIVE"
+  tag bottom-right per the plan.
+-->
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="tokens.css">
+<style>
+  body { background: var(--bg); }
+
+  .brandbar {
+    position:absolute; top:0; left:0; right:0;
+    display:flex; align-items:center; justify-content:space-between;
+    padding:54px 90px;
+    font-family:"JetBrains Mono",monospace; font-size:var(--t-micro);
+    text-transform:uppercase; letter-spacing:var(--track-term);
+  }
+  .brandbar .l { display:flex; align-items:center; gap:16px; color:var(--text-muted); }
+  .brandbar .sep { color:var(--text-dim); }
+  .brandbar .r2 { color:var(--text-dim); }
+
+  .ebwrap { position:absolute; top:300px; left:0; right:0;
+            display:flex; justify-content:center; }
+  .ebwrap .eyebrow { position:absolute; top:0; }
+
+  .chartcard {
+    position:absolute; left:90px; top:420px; width:900px; height:910px;
+    background:var(--surface-2); border:1px solid var(--border);
+    border-radius:var(--radius); overflow:hidden;
+  }
+  .chartcard svg { position:absolute; inset:0; }
+
+  /* SVG text styles — strings are authored uppercase (text-transform is
+     unreliable on SVG text), letter-spacing works in Chrome SVG */
+  text { font-family:"JetBrains Mono",monospace; font-variant-numeric:tabular-nums; }
+  .hd   { font-size:24px; letter-spacing:0.15em; fill:var(--text-dim); }
+  .ax   { font-size:22px; letter-spacing:0.08em; fill:var(--text-muted); }
+  .fur  { font-size:22px; letter-spacing:0.15em; fill:var(--text-dim); }
+  .slab { font-size:26px; letter-spacing:0.08em; fill:var(--text-muted); }
+</style>
+</head>
+<body>
+  <div class="bg-grid"></div>
+  <div id="root"></div>
+<script>
+const Q = new URLSearchParams(location.search);
+const T = parseFloat(Q.get('t') || '0');
+const CFGN = Q.get('cfg') || 'a7';
+const BEAT = Q.get('beat') || 'full';
+const BREAK_T = Math.max(3.5, parseFloat(Q.get('breakT') || '5.0'));
+
+const ACCENTS = ['arctic','lava','vaporwave','burst','rosegold','oceanic',
+                 'aurora','voltage','nebula'];
+const ACC = ACCENTS.includes(Q.get('accent')) ? Q.get('accent') : 'aurora';
+document.documentElement.style.setProperty('--accent', `var(--accent-${ACC})`);
+
+const CONFIGS = {
+  a7: {
+    eb1: ['01', '// the old game'],
+    eb2: ['02', '// scaling agents'],
+    header: 'REVENUE VS HEADCOUNT · INDEXED',
+    lRev: 'REVENUE', lHead: 'HEADCOUNT', lAgents: 'AGENTS',
+    time: 'TIME →', tag: 'ILLUSTRATIVE',
+  },
+};
+const C = CONFIGS[CFGN] || CONFIGS.a7;
+
+/* ── the one easing token, cubic-bezier(0.16,1,0.3,1), as a pure function ── */
+function bezier(x1, y1, x2, y2) {
+  const cx = 3*x1, bx = 3*(x2-x1)-cx, ax = 1-cx-bx;
+  const cy = 3*y1, by = 3*(y2-y1)-cy, ay = 1-cy-by;
+  const sx = t => ((ax*t+bx)*t+cx)*t;
+  const sy = t => ((ay*t+by)*t+cy)*t;
+  const dx = t => (3*ax*t+2*bx)*t+cx;
+  return x => {
+    if (x <= 0) return 0;
+    if (x >= 1) return 1;
+    let t = x;
+    for (let i = 0; i < 10; i++) {
+      const e = sx(t) - x;
+      if (Math.abs(e) < 1e-6) break;
+      const d = dx(t);
+      if (Math.abs(d) < 1e-6) break;
+      t = Math.min(1, Math.max(0, t - e/d));
+    }
+    return sy(t);
+  };
+}
+const ez = bezier(0.16, 1, 0.3, 1);
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+const p = (t,a,b) => clamp((t-a)/(b-a), 0, 1);
+const lerp = (a,b,x) => a + (b-a)*x;
+
+/* entrance: fade + 24px rise over 500ms */
+const rise = (t0, dy=24) => {
+  const e = ez(p(T, t0, t0+0.5));
+  return `opacity:${e.toFixed(4)};transform:translateY(${((1-e)*dy).toFixed(2)}px)`;
+};
+
+/* ── chart geometry (SVG space = the 900x910 card) ───────────────────────── */
+const PX0 = 130, PX1 = 856, PY0 = 140, PY1 = 760;   // plot rect
+const VMIN = 0.75, VMAX = 4.9, UB = 0.55;            // index scale + break u
+const px = u => PX0 + (PX1-PX0)*u;
+const py = v => PY1 - (v-VMIN)/(VMAX-VMIN)*(PY1-PY0);
+
+const vR = u => 1 + 3.0*Math.pow(u, 1.25);           // revenue: 1x -> 4.0x
+const vH = u => 1 + 2.7*Math.pow(u, 1.22);           // headcount, locked under it
+const HB = vH(UB);                                    // break level ~2.30x
+const vA = u => HB + 5.4*Math.pow(Math.max(0, u-UB), 1.15); // agents fork -> ~4.45x
+
+function path(fn, u0, u1, n=48) {
+  let d = '';
+  for (let i = 0; i <= n; i++) {
+    const u = u0 + (u1-u0)*i/n;
+    d += (i ? 'L' : 'M') + px(u).toFixed(2) + ' ' + py(fn(u)).toFixed(2);
+  }
+  return d;
+}
+/* progressive stroke draw: pathLength=1 + dashoffset as pure f(t) */
+function drawn(d, col, w, a, b, dash) {
+  const g = ez(p(T, a, b));
+  if (g <= 0) return '';
+  return `<path d="${d}" pathLength="1" fill="none" stroke="${col}"
+    stroke-width="${w}" stroke-linejoin="round"
+    ${dash ? `stroke-dasharray="${dash}"` : 'stroke-dasharray="1"'}
+    ${dash ? '' : `stroke-dashoffset="${(1-g).toFixed(4)}"`}/>`;
+}
+
+/* legend row: [line swatch][TEXT], in the empty upper-left quadrant.
+   End labels collide with the steep parallel lines in this geometry, so the
+   legend lives in fixed clear space instead — no knockouts, no clipped lines. */
+function legendRow(txt, col, x, y, t0, dashed) {
+  const e = ez(p(T, t0, t0+0.5));
+  if (e <= 0) return '';
+  return `<g opacity="${e.toFixed(4)}"
+      transform="translate(0 ${((1-e)*14).toFixed(2)})">
+    <line x1="${x}" x2="${x+26}" y1="${y}" y2="${y}" stroke="${col}"
+      stroke-width="5" ${dashed ? 'stroke-dasharray="5 6"' : ''}/>
+    <text x="${x+40}" y="${y+9}" class="slab">${txt}</text>
+  </g>`;
+}
+
+/* ── beat timelines ──────────────────────────────────────────────────────── */
+const WHITE = 'var(--text)', ACCV = 'var(--accent)';
+let TL;
+if (BEAT === '1') {
+  TL = { mode:'old', r:[0.95,2.55], h:[1.01,2.61], labels:2.70, eb:1 };
+} else if (BEAT === '2') {
+  TL = { mode:'break', r1:[0.70,1.35], h1:[0.76,1.41], dot:1.50,
+         r2:[1.70,2.85], h2:[1.70,2.60], ag:[1.90,3.10],
+         labels:1.45, agLabel:3.20, eb:2 };
+} else {
+  TL = { mode:'full', r1:[0.95,2.55], h1:[1.01,2.61], dot:BREAK_T+0.05,
+         r2:[BREAK_T+0.25,BREAK_T+1.40], h2:[BREAK_T+0.25,BREAK_T+1.15],
+         ag:[BREAK_T+0.45,BREAK_T+1.65],
+         labels:2.70, agLabel:BREAK_T+1.75, ebSwap:BREAK_T };
+}
+
+/* ── chart furniture (grid, axes, header, tags) ──────────────────────────── */
+let svg = '';
+const G0 = 0.55;
+for (let v = 1; v <= 4; v++) {
+  const o = ez(p(T, G0+(v-1)*0.06, G0+(v-1)*0.06+0.45));
+  if (o <= 0) continue;
+  const y = py(v).toFixed(1);
+  svg += `<g opacity="${o.toFixed(4)}">
+    <line x1="${PX0}" x2="${PX1}" y1="${y}" y2="${y}"
+      stroke="var(--border)" stroke-width="1"/>
+    <text x="${PX0-18}" y="${py(v)+8}" text-anchor="end" class="ax">${v}×</text></g>`;
+}
+{ const o = ez(p(T, 0.62, 1.07));
+  if (o > 0) svg += `<line x1="${PX0}" x2="${PX1}" y1="${PY1}" y2="${PY1}"
+    stroke="var(--border-strong)" stroke-width="1" opacity="${o.toFixed(4)}"/>`; }
+{ const o = ez(p(T, 0.50, 0.95));
+  if (o > 0) svg += `<text x="44" y="82" class="hd" opacity="${o.toFixed(4)}">${C.header}</text>`; }
+{ const o = ez(p(T, 0.72, 1.17));
+  if (o > 0) svg += `<text x="${PX0}" y="808" class="fur" opacity="${o.toFixed(4)}">${C.time}</text>`; }
+{ const o = ez(p(T, 0.95, 1.40));
+  if (o > 0) svg += `<text x="${PX1}" y="866" text-anchor="end" class="fur"
+    opacity="${o.toFixed(4)}">${C.tag}</text>`; }
+
+/* ── the lines ───────────────────────────────────────────────────────────── */
+const LX = PX0, LY1 = 158, LY2 = 202, LY3 = 246;   // legend rows, clear quadrant
+if (TL.mode === 'old') {
+  svg += drawn(path(vH, 0, 1), WHITE, 6, TL.h[0], TL.h[1]);
+  svg += drawn(path(vR, 0, 1), ACCV, 6, TL.r[0], TL.r[1]);
+  svg += legendRow(C.lRev,  ACCV,  LX, LY1, TL.labels);
+  svg += legendRow(C.lHead, WHITE, LX, LY2, TL.labels+0.06);
+} else {
+  // phase 1: locked climb to the break point
+  svg += drawn(path(vH, 0, UB), WHITE, 6, TL.h1[0], TL.h1[1]);
+  svg += drawn(path(vR, 0, UB), ACCV, 6, TL.r1[0], TL.r1[1]);
+  // phase 2: revenue keeps climbing, headcount breaks flat
+  svg += drawn(path(vR, UB, 1), ACCV, 6, TL.r2[0], TL.r2[1]);
+  svg += drawn(`M${px(UB).toFixed(2)} ${py(HB).toFixed(2)}L${PX1} ${py(HB).toFixed(2)}`,
+               WHITE, 6, TL.h2[0], TL.h2[1]);
+  // dotted agents fork — full dashed path revealed by a widening clip
+  const ga = ez(p(T, TL.ag[0], TL.ag[1]));
+  if (ga > 0) {
+    const cw = (PX1 - px(UB) + 12) * ga;
+    svg += `<clipPath id="agclip"><rect x="${(px(UB)-6).toFixed(1)}" y="0"
+        width="${cw.toFixed(1)}" height="910"/></clipPath>
+      <g clip-path="url(#agclip)"><path d="${path(vA, UB, 1)}" fill="none"
+        stroke="${ACCV}" stroke-width="5" stroke-dasharray="5 11"
+        stroke-linejoin="round"/></g>`;
+  }
+  // the break marker — square dot, house style
+  const dp = ez(p(T, TL.dot, TL.dot+0.35));
+  if (dp > 0) {
+    const s = 16*dp;
+    svg += `<rect x="${(px(UB)-s/2).toFixed(1)}" y="${(py(HB)-s/2).toFixed(1)}"
+      width="${s.toFixed(1)}" height="${s.toFixed(1)}" fill="${WHITE}"
+      opacity="${dp.toFixed(4)}"/>`;
+  }
+  // legend — REVENUE/HEADCOUNT land with phase 1, AGENTS lands with the fork
+  svg += legendRow(C.lRev,    ACCV,  LX, LY1, TL.labels);
+  svg += legendRow(C.lHead,   WHITE, LX, LY2, TL.labels+0.06);
+  svg += legendRow(C.lAgents, ACCV,  LX, LY3, TL.agLabel, true);
+}
+
+/* ── eyebrow (crossfades on the break in full mode) ──────────────────────── */
+function ebHTML(eb, style) {
+  return `<div class="eyebrow" style="${style}">
+    <span class="idx">${eb[0]}</span><span>${eb[1]}</span></div>`;
+}
+let ebs = '';
+if (TL.eb === 1) ebs = ebHTML(C.eb1, rise(0.16, 18));
+else if (TL.eb === 2) ebs = ebHTML(C.eb2, rise(0.16, 18));
+else {
+  const out = 1 - ez(p(T, TL.ebSwap-0.35, TL.ebSwap-0.05));
+  const e1 = ez(p(T, 0.16, 0.66)) * out;
+  ebs = `<div class="eyebrow" style="opacity:${e1.toFixed(4)};transform:translateY(${((1-ez(p(T,0.16,0.66)))*18).toFixed(2)}px)">
+    <span class="idx">${C.eb1[0]}</span><span>${C.eb1[1]}</span></div>`;
+  const e2 = ez(p(T, TL.ebSwap, TL.ebSwap+0.5));
+  if (e2 > 0) ebs += `<div class="eyebrow" style="opacity:${e2.toFixed(4)};transform:translateY(${((1-e2)*18).toFixed(2)}px)">
+    <span class="idx">${C.eb2[0]}</span><span>${C.eb2[1]}</span></div>`;
+}
+
+document.getElementById('root').innerHTML = `
+  <div class="brandbar" style="${rise(0.10)}">
+    <span class="l"><span class="dot"></span><span>superagnt_</span>
+      <span class="sep">//</span><span>live cohort</span></span>
+    <span class="r2">free · 90 min</span>
+  </div>
+  <div class="ebwrap">${ebs}</div>
+  <div class="chartcard" style="${rise(0.22)}">
+    <svg viewBox="0 0 900 910" width="900" height="910">${svg}</svg>
+  </div>`;
+</script>
+</body>
+</html>

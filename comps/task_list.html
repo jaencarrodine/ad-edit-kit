@@ -1,0 +1,438 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="tokens.css">
+<style>
+  /* TASK_LIST — the chips-list comp (batch shared, v2).
+     Deterministic: every animated value is a pure function of ?t. No CSS
+     animations, no rAF, no randomness. Same URL -> identical pixels.
+
+     PARAMS
+       ?t=<seconds>          timeline position (required)
+       ?cfg=<name>           a2_hook | a4_hook | a6_hero | a7_buried | a9_damage
+       ?accent=<name>        arctic|lava|vaporwave|burst|rosegold|oceanic|
+                             aurora|voltage|nebula — overrides the per-ad
+                             default (a2 arctic, a4 lava, a6 oceanic,
+                             a7 aurora, a9 rosegold)
+       ?bg=1|0               1 (default) paints var(--bg) full-frame takeover;
+                             0 renders transparent for the alpha overlay track
+                             (pipeline renders with ALPHA=1)
+       ?late=<seconds>       override the late-beat start:
+                             a2_hook dim+tilt (default 6.0)
+                             a9_damage beat 2 (default 4.2)
+       ?step=<seconds>       override per-chip cadence (a2 1.05, a4 0.80,
+                             a9 0.75, a7 pile 0.32)
+       ?beat=1|2|3           a6_hero only — t becomes RELATIVE to that beat's
+                             start (beat starts: 1 -> 0.0, 2 -> 4.0, 3 -> 6.5)
+
+     TIMING MAPS (defaults)
+       a2_hook   chip i types in at 0.25 + i*1.05 (container rise 0.40s, then
+                 chars reveal ~0.045s/char); all four settled by ~4.5.
+                 late (6.0): list dims + tilts 2deg over 0.55s; FED UP? chip
+                 rises at late+0.35. Settled hold from ~7.1.
+       a4_hook   chip i rises at 0.25 + i*0.80; x-tally on chip 4 counts
+                 x1 -> x15 over 2.95..4.15 (resolves BEFORE any cut), settle
+                 pop 4.15..4.45. Settled from ~4.6.
+       a6_hero   0.15 SALESPERSON title card rises; 1.30 split -> 5 chips
+                 separate to slots, 60ms stagger; header label 1.55.
+                 beat2 4.00: accent ticks flag the 4 busy chips (60ms
+                 stagger); 4.55 SELLING turns white + rises above the list;
+                 4.95 busy chips dim. beat3 6.50: main stack recedes 6%,
+                 SUPPORT/OPS/MARKETING echo cards fan out behind (90ms
+                 stagger), each pre-split into dimmed skeleton chips.
+                 Settled from ~7.6.
+       a7_buried YOU chip (white anchor) rises 0.20; pile chip i drops at
+                 1.00 + i*0.32 (9 chips, fixed offset/rotation table — no
+                 randomness); YOU fully buried by ~4.2.
+       a9_damage damage chip i lands at 0.25 + i*0.75, alert glyph pops
+                 0.28s after each. beat2 (late, 4.2): list dims + sinks;
+                 NOT ON THAT LIST micro at late+0.20; SALES / NEW LEADS /
+                 REVENUE rise white at late+0.30 (+60ms stagger). Settled
+                 from ~late+1.1.
+
+     Warn tint (a9 damage items) uses --warn, never the ad accent.
+     White (YOU chip, SELLING, SALES/LEADS/REVENUE) never takes the accent. */
+
+  body.hasbg { background: var(--bg); }
+  /* tokens.css paints html AND body — overlay mode must clear both */
+  html.nobg, html.nobg body { background: transparent; }
+  body.nobg .bg-grid { display: none; }
+
+  .stage { position:absolute; inset:0; overflow:hidden; }
+  .r { will-change: opacity, transform; }
+
+  /* the task chip */
+  .tchip {
+    display:inline-flex; align-items:center; gap:20px;
+    background:rgba(21,22,25,0.92);
+    border:1px solid var(--border); border-radius:14px;
+    padding:26px 36px;
+    font-family:"JetBrains Mono",monospace; font-size:33px; font-weight:400;
+    letter-spacing:var(--track-term); color:var(--text);
+    white-space:nowrap;
+  }
+  .tchip .tick {
+    display:inline-flex; width:36px; justify-content:center;
+    color:var(--accent); font-weight:500;
+  }
+  .tchip .tally {
+    color:var(--accent); font-weight:500;
+    font-variant-numeric:tabular-nums;
+  }
+
+  /* typed reveal — ghost reserves width, typed overlays it */
+  .tw { position:relative; display:inline-block; }
+  .tw .ghost { visibility:hidden; }
+  .tw .typed { position:absolute; left:0; top:0; white-space:nowrap; }
+  .tw .cur {
+    display:inline-block; width:0.55em; height:1.02em;
+    background:var(--accent); vertical-align:-0.14em; margin-left:3px;
+  }
+
+  .eyebrow { justify-content:center; }
+
+  /* centered mono statement chip (FED UP?) */
+  .punch {
+    position:absolute; left:0; right:0; display:flex; justify-content:center;
+  }
+  .punch > span {
+    display:inline-flex; align-items:center; gap:18px;
+    background:rgba(21,22,25,0.95); border:1px solid var(--border-strong);
+    border-radius:14px; padding:26px 42px;
+    font-family:"JetBrains Mono",monospace; font-size:42px; font-weight:500;
+    letter-spacing:var(--track-term); color:var(--text);
+  }
+
+  /* white anchor chip — never takes the accent */
+  .whitechip {
+    display:inline-flex; align-items:center;
+    background:var(--cta); color:var(--cta-fg);
+    border:1px solid var(--cta); border-radius:14px;
+    padding:30px 48px;
+    font-family:"JetBrains Mono",monospace; font-size:40px; font-weight:500;
+    letter-spacing:var(--track-term);
+  }
+
+  /* a9 warn treatment */
+  .tchip.warnc { border-color:rgba(250,189,46,0.45); background:rgba(30,27,18,0.94); }
+  .tchip .alert {
+    display:inline-flex; align-items:center; justify-content:center;
+    width:38px; height:38px; flex:none;
+    border:1px solid var(--warn); border-radius:6px;
+    color:var(--warn); font-size:24px; font-weight:500;
+  }
+
+  .bigwhite {
+    font-family:"JetBrains Mono",monospace; font-weight:300;
+    font-size:84px; letter-spacing:-0.02em; line-height:1.18;
+    color:var(--cta); text-align:center;
+  }
+  .micro2 {
+    font-family:"JetBrains Mono",monospace; font-size:var(--t-micro);
+    text-transform:uppercase; letter-spacing:var(--track-term-wide);
+    color:var(--text-dim); text-align:center;
+  }
+
+  /* a6 title card */
+  .rolecard {
+    background:var(--surface-2); border:1px solid var(--border);
+    border-radius:var(--radius); padding:64px 96px 70px; text-align:center;
+  }
+  .rolecard .k {
+    font-family:"JetBrains Mono",monospace; font-size:var(--t-micro);
+    text-transform:uppercase; letter-spacing:var(--track-term-wide);
+    color:var(--text-dim); margin-bottom:26px;
+  }
+  .rolecard .nm {
+    font-family:"JetBrains Mono",monospace; font-weight:300;
+    font-size:80px; letter-spacing:-0.02em; color:var(--text);
+  }
+  .listhead {
+    display:flex; align-items:center; gap:20px; justify-content:center;
+    font-family:"JetBrains Mono",monospace; font-size:28px;
+    text-transform:uppercase; letter-spacing:var(--track-term-wide);
+    color:var(--text-muted);
+  }
+  .listhead .ln { width:80px; height:1px; background:var(--border-strong); }
+
+  /* a6 echo cards */
+  .echo {
+    position:absolute; width:340px;
+    background:var(--surface-2); border:1px solid var(--border);
+    border-radius:var(--radius); padding:28px 30px;
+  }
+  .echo .lb {
+    font-family:"JetBrains Mono",monospace; font-size:27px;
+    text-transform:uppercase; letter-spacing:var(--track-term);
+    color:var(--text-muted); margin-bottom:20px;
+  }
+  .echo .sk {
+    height:32px; border:1px solid var(--border-dim); border-radius:8px;
+    background:var(--surface-3); margin-top:12px;
+  }
+</style>
+</head>
+<body>
+  <div class="bg-grid"></div>
+  <div class="stage" id="root"></div>
+<script>
+const Q = new URLSearchParams(location.search);
+const CFG = Q.get('cfg') || 'a2_hook';
+let T = parseFloat(Q.get('t') || '0');
+
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const p=(t,a,b)=>clamp((t-a)/(b-a),0,1);
+const lerp=(a,b,x)=>a+(b-a)*x;
+
+/* cubic-bezier(0.16,1,0.3,1) as a pure function — Newton on the x poly */
+function bez(x){
+  if(x<=0)return 0; if(x>=1)return 1;
+  const cx=0.48, bx=3*(0.30-0.16)-cx, ax=1-cx-bx;   /* p1x=.16 p2x=.30 */
+  const cy=3, by=-3, ay=1;                          /* p1y=1  p2y=1   */
+  let u=x;
+  for(let i=0;i<8;i++){
+    const xe=((ax*u+bx)*u+cx)*u - x;
+    const d=(3*ax*u+2*bx)*u+cx;
+    if(Math.abs(xe)<1e-6||Math.abs(d)<1e-6)break;
+    u-=xe/d;
+  }
+  u=clamp(u,0,1);
+  return ((ay*u+by)*u+cy)*u;
+}
+const E=(a,d)=>bez(p(T,a,a+d));                 /* eased progress of window */
+const riseS=(a,d,dist)=>{const e=E(a,d||0.45);
+  return `opacity:${e.toFixed(4)};transform:translateY(${((1-e)*(dist||24)).toFixed(1)}px)`;};
+
+/* accent */
+const ACC={arctic:1,lava:1,vaporwave:1,burst:1,rosegold:1,oceanic:1,
+           aurora:1,voltage:1,nebula:1};
+const DEF_ACC={a2_hook:'arctic',a4_hook:'lava',a6_hero:'oceanic',
+               a7_buried:'aurora',a9_damage:'rosegold'};
+const acc=(Q.get('accent') in ACC)?Q.get('accent'):(DEF_ACC[CFG]||'arctic');
+document.documentElement.style.setProperty('--accent',`var(--accent-${acc})`);
+
+/* background mode */
+const NOBG=(Q.get('bg')==='0');
+document.body.className=NOBG?'nobg':'hasbg';
+if(NOBG)document.documentElement.className='nobg';
+
+const root=document.getElementById('root');
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+
+/* typed-reveal chip body: width reserved by a ghost, chars overlay */
+function typed(text,ts,cps){
+  const dur=Math.min(1.0,text.length*(cps||0.045));
+  const pr=p(T,ts,ts+dur);
+  const n=Math.floor(pr*text.length);
+  const cur=(T>=ts&&pr<1)?'<span class="cur"></span>':'';
+  return `<span class="tw"><span class="ghost">${esc(text)}</span>`+
+         `<span class="typed">${esc(text.slice(0,n))}${cur}</span></span>`;
+}
+
+/* ───────────────────────── a2_hook ─────────────────────────
+   4 busy-work chips type in; late: dim + 2deg tilt + FED UP? */
+function a2(){
+  const items=["CLEARING YOUR INBOX","FOLLOWING UP WITH LEADS",
+               "COPY-PASTING TO THE CRM","…WHATEVER'S EATING YOUR DAY"];
+  const step=parseFloat(Q.get('step')||'1.05');
+  const L=parseFloat(Q.get('late')||'6.0');
+  const dimE=E(L,0.55);
+  const chips=items.map((tx,i)=>{
+    const a=0.25+i*step;
+    const e=E(a,0.40);
+    return `<div class="tchip r" style="opacity:${(e*(1-0.62*dimE)).toFixed(4)};`+
+           `transform:translateY(${((1-e)*24).toFixed(1)}px)">${typed(tx,a+0.14)}</div>`;
+  }).join('');
+  const fe=E(L+0.35,0.5);
+  root.innerHTML=`
+    <div class="r" style="position:absolute;left:0;right:0;top:346px;display:flex;
+         justify-content:center;${riseS(0.10,0.45,18)}">
+      <div class="eyebrow"><span class="idx">01</span><span>// the busy work</span></div></div>
+    <div style="position:absolute;inset:0;display:flex;flex-direction:column;
+         align-items:center;justify-content:center;gap:26px;
+         transform:rotate(${(2*dimE).toFixed(3)}deg) translateY(${(10*dimE).toFixed(1)}px)">
+      ${chips}</div>
+    <div class="punch" style="top:846px;opacity:${fe.toFixed(4)};
+         transform:translateY(${((1-fe)*26).toFixed(1)}px) scale(${(0.94+0.06*fe).toFixed(4)})">
+      <span><span class="dot"></span>FED UP?</span></div>`;
+}
+
+/* ───────────────────────── a4_hook ─────────────────────────
+   4 chips rise; last carries the x15 tally counting up */
+function a4(){
+  const items=["UPDATING SPREADSHEETS","CRM IN SYNC",
+               "CHASING FOLLOW-UPS","THAT SAME REPORT"];
+  const step=parseFloat(Q.get('step')||'0.80');
+  const c0=0.25+3*step+0.30, c1=c0+1.20;          /* count window */
+  const val=1+Math.round(14*p(T,c0,c1));
+  const pop=1+0.12*(E(c1,0.12)-E(c1+0.12,0.30));  /* spike then settle */
+  const chips=items.map((tx,i)=>{
+    const a=0.25+i*step;
+    const tally=(i===3)?`<span class="tally" style="display:inline-block;
+      transform:scale(${pop.toFixed(4)})">×${val}</span>`:'';
+    return `<div class="tchip r" style="${riseS(a,0.45,24)}">${esc(tx)}${tally}</div>`;
+  }).join('');
+  root.innerHTML=`
+    <div class="r" style="position:absolute;left:0;right:0;top:346px;display:flex;
+         justify-content:center;${riseS(0.10,0.45,18)}">
+      <div class="eyebrow"><span class="idx">01</span><span>// the list</span></div></div>
+    <div style="position:absolute;inset:0;display:flex;flex-direction:column;
+         align-items:center;justify-content:center;gap:26px">${chips}</div>`;
+}
+
+/* ───────────────────────── a6_hero ─────────────────────────
+   SALESPERSON splits into 5 chips; ticks + SELLING rises white;
+   SUPPORT/OPS/MARKETING echo cards fan out behind */
+function a6(){
+  const BEAT={1:0,2:4.0,3:6.5};
+  if(Q.get('beat')) T+=(BEAT[Q.get('beat')]||0);
+  const S0=1.30, B2=4.0, SW=4.55, DM=4.95, B3=6.5;
+  const chipsTx=["BUILD LISTS","RESEARCH ACCOUNTS","DEMO CALLS",
+                 "CRM WRITEBACK","SELLING"];
+  const STEPY=118, TOP=622, CX=540, CY=880;
+
+  /* title card */
+  const cIn=E(0.15,0.5), cOut=E(S0,0.35);
+  const cardO=cIn*(1-cOut);
+  const card=`<div class="r" style="position:absolute;left:50%;top:${CY}px;
+    transform:translate(-50%,-50%) translateY(${((1-cIn)*26).toFixed(1)}px)
+    scale(${(1-0.06*cOut).toFixed(4)});opacity:${cardO.toFixed(4)};z-index:4">
+    <div class="rolecard"><div class="k">// one role</div>
+    <div class="nm">SALESPERSON</div></div></div>`;
+
+  /* header label */
+  const hE=E(S0+0.25,0.45);
+  const head=`<div class="r" style="position:absolute;left:0;right:0;top:${TOP-88}px;
+    opacity:${hE.toFixed(4)};transform:translateY(${((1-hE)*16).toFixed(1)}px)">
+    <div class="listhead"><span class="ln"></span><span>salesperson</span>
+    <span class="ln"></span></div></div>`;
+
+  /* chips */
+  const busyDim=1-0.4*E(DM,0.5);
+  let chips='';
+  for(let i=0;i<5;i++){
+    const a=S0+0.08+i*0.06;
+    const e=E(a,0.5), o=p(T,a,a+0.5);   /* opacity linear w/ travel — passing
+                                           chips stay translucent mid-split */
+    const slotY=TOP+i*STEPY;
+    const fromC=(CY-45)-slotY;                    /* emerge from card center */
+    let extra='', style='';
+    if(i<4){
+      const tk=E(B2+i*0.06,0.35);
+      extra=`<span class="tick" style="opacity:${tk.toFixed(4)};
+        transform:scale(${(0.5+0.5*tk).toFixed(4)})">✓</span>`;
+      style=`opacity:${(o*busyDim).toFixed(4)};`;
+    }else{
+      const w=E(SW,0.5), w2=E(SW,0.6);
+      const bgc=`rgba(${Math.round(lerp(21,255,w))},${Math.round(lerp(22,255,w))},`+
+                `${Math.round(lerp(25,255,w))},${(0.92+0.08*w).toFixed(3)})`;
+      const txc=`rgb(${Math.round(lerp(231,4,w))},${Math.round(lerp(232,5,w))},`+
+                `${Math.round(lerp(233,12,w))})`;
+      style=`opacity:${o.toFixed(4)};background:${bgc};color:${txc};`+
+            `border-color:${w>0.5?'#FFFFFF':'var(--border)'};`+
+            `font-weight:${w>0.5?500:400};z-index:8;`;
+      extra='';
+      chips+=`<div class="tchip r" style="position:absolute;left:50%;top:${slotY}px;
+        ${style}transform:translateX(-50%)
+        translateY(${(fromC*(1-e)-694*w2).toFixed(1)}px)
+        scale(${(1+0.08*w2).toFixed(4)})">${esc(chipsTx[i])}</div>`;
+      continue;
+    }
+    chips+=`<div class="tchip r" style="position:absolute;left:50%;top:${slotY}px;
+      ${style}transform:translateX(-50%) translateY(${(fromC*(1-e)).toFixed(1)}px)">
+      ${esc(chipsTx[i])}${extra}</div>`;
+  }
+
+  /* echo cards, behind */
+  const ECHO=[{lb:'SUPPORT',dx:-272,dy:-268,rot:-7,w:[210,150,185,120]},
+              {lb:'OPS',dx:275,dy:-180,rot:6,w:[160,205,130,185]},
+              {lb:'MARKETING',dx:-258,dy:300,rot:-5,w:[190,140,215,160]}];
+  const echoes=ECHO.map((c,k)=>{
+    const e=E(B3+0.05+k*0.09,0.65);
+    const sk=c.w.map(w=>`<div class="sk" style="width:${w}px"></div>`).join('');
+    return `<div class="echo r" style="left:${CX-170}px;top:${CY-150}px;z-index:1;
+      opacity:${(0.92*e).toFixed(4)};
+      transform:translate(${(c.dx*e).toFixed(1)}px,${(c.dy*e).toFixed(1)}px)
+      rotate(${(c.rot*e).toFixed(2)}deg) scale(${(0.72+0.28*e).toFixed(4)})">
+      <div class="lb">${c.lb}</div>${sk}</div>`;
+  }).join('');
+
+  const gs=1-0.06*E(B3,0.6);
+  root.innerHTML=`${echoes}
+    <div style="position:absolute;inset:0;z-index:5;
+      transform:scale(${gs.toFixed(4)});transform-origin:50% ${CY}px">
+      ${card}${head}${chips}</div>`;
+}
+
+/* ───────────────────────── a7_buried ─────────────────────────
+   repetitive chips pile onto a white YOU chip until buried */
+function a7(){
+  const step=parseFloat(Q.get('step')||'0.32');
+  const yE=E(0.20,0.45);
+  const PILE=[[-210,-90,-5,'BUSY WORK'],[215,-60,4,'REPETITIVE'],
+              [-90,110,-3,'BUSY WORK'],[160,60,6,'REPETITIVE'],
+              [-240,60,7,'BUSY WORK'],[60,-120,-6,'REPETITIVE'],
+              [-140,-40,3,'BUSY WORK'],[185,140,-4,'REPETITIVE'],
+              [-30,20,2,'BUSY WORK'],[25,-30,-3,'REPETITIVE']];
+  const pile=PILE.map((c,i)=>{
+    const a=1.0+i*step;
+    const e=E(a,0.55), o=E(a,0.22);
+    return `<div class="tchip r" style="position:absolute;left:50%;top:50%;
+      z-index:${10+i};background:rgba(21,22,25,0.96);opacity:${o.toFixed(4)};
+      transform:translate(-50%,-50%)
+      translate(${c[0]}px,${(c[1]-460*(1-e)).toFixed(1)}px)
+      rotate(${(c[2]*e).toFixed(2)}deg)">${c[3]}</div>`;
+  }).join('');
+  root.innerHTML=`
+    <div class="whitechip r" style="position:absolute;left:50%;top:50%;z-index:5;
+      font-size:48px;padding:36px 56px;opacity:${yE.toFixed(4)};
+      transform:translate(-50%,-50%) translateY(${((1-yE)*24).toFixed(1)}px)">YOU</div>
+    ${pile}`;
+}
+
+/* ───────────────────────── a9_damage ─────────────────────────
+   4 damage items in warn tint + alert glyphs; beat2: list dims,
+   SALES / NEW LEADS / REVENUE rise white above */
+function a9(){
+  const items=["STALLED ONBOARDING","UNSENT INVOICES",
+               "CLIENT CHASING","DROPPED FOLLOW-UPS"];
+  const step=parseFloat(Q.get('step')||'0.75');
+  const L=parseFloat(Q.get('late')||'4.2');
+  const dimE=E(L,0.55);
+  const chips=items.map((tx,i)=>{
+    const a=0.25+i*step;
+    const e=E(a,0.45);
+    const g=E(a+0.28,0.30);
+    return `<div class="tchip warnc r" style="opacity:${e.toFixed(4)};
+      transform:translateY(${(-(1-e)*34).toFixed(1)}px)">
+      <span class="alert" style="opacity:${g.toFixed(4)};
+        transform:scale(${(0.5+0.5*g).toFixed(4)})">!</span>${esc(tx)}</div>`;
+  }).join('');
+  const mE=E(L+0.20,0.45);
+  const words=['SALES','NEW LEADS','REVENUE'].map((w,i)=>{
+    const e=E(L+0.30+i*0.06,0.5);
+    return `<div class="bigwhite r" style="opacity:${e.toFixed(4)};
+      transform:translateY(${((1-e)*28).toFixed(1)}px)">${w}</div>`;
+  }).join('');
+  root.innerHTML=`
+    <div style="position:absolute;inset:0;display:flex;flex-direction:column;
+      align-items:center;justify-content:center;gap:26px;
+      opacity:${(1-0.68*dimE).toFixed(4)};
+      transform:translateY(${(190*dimE).toFixed(1)}px) scale(${(1-0.05*dimE).toFixed(4)})">
+      <div class="eyebrow r" style="margin-bottom:14px;${riseS(0.10,0.45,18)}">
+        <span>// what you come back to</span></div>
+      ${chips}</div>
+    <div style="position:absolute;left:0;right:0;top:452px;display:flex;
+      flex-direction:column;align-items:center;gap:20px">
+      <div class="micro2 r" style="opacity:${mE.toFixed(4)};
+        transform:translateY(${((1-mE)*18).toFixed(1)}px);margin-bottom:10px">
+        not on that list</div>
+      ${words}</div>`;
+}
+
+({a2_hook:a2,a4_hook:a4,a6_hero:a6,a7_buried:a7,a9_damage:a9}[CFG]||a2)();
+</script>
+</body>
+</html>

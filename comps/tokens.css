@@ -1,0 +1,152 @@
+/* superagnt_ video design language — token layer
+   Mirrors apps/superagnt-landing/src/app/globals.css :root.
+   Values are the resolved hex of the site's HSL vars, so video and web match. */
+
+:root {
+  /* canvas */
+  --bg:            #04050C;
+  --surface:       #111113;
+  --surface-2:     #151619;  /* card fill */
+  --surface-3:     #1D1E20;
+
+  /* borders */
+  --border-dim:    #1A1B1E;  /* faintest hairline (grid) */
+  --border:        #26282B;  /* default hairline */
+  --border-strong: #38393E;
+
+  /* text */
+  --text:          #E7E8E9;
+  --text-muted:    #989AA0;
+  --text-dim:      #696B72;
+
+  /* semantic */
+  --success:       #38C790;
+  --warn:          #FABD2E;
+  --info:          #479EF5;
+  --danger:        #E7404C;
+
+  /* section accents — ration ONE per card */
+  --accent-arctic:    #468AF6;  /* blue    */
+  --accent-lava:      #F67723;  /* orange  */
+  --accent-vaporwave: #CF5FF1;  /* violet  */
+  --accent-burst:     #1BDAF3;  /* cyan    */
+  --accent-rosegold:  #EF61A8;  /* pink    */
+  --accent-oceanic:   #34D5C0;  /* teal    */
+  --accent-aurora:    #3BDE77;  /* green   */
+  --accent-voltage:   #22CE92;  /* emerald */
+  --accent-nebula:    #8069F2;  /* indigo  */
+
+  /* the neutral CTA anchor — NEVER takes the section accent */
+  --cta:           #FFFFFF;
+  --cta-fg:        #04050C;
+
+  --accent:        var(--accent-arctic);
+  --radius:        20px;       /* 0.5rem web → scaled for 1080-wide video */
+
+  /* video type scale (1080×1920) */
+  --t-micro:       24px;   /* mono uppercase micro label */
+  --t-eyebrow:     26px;
+  --t-body:        34px;
+  --t-lead:        40px;
+  --t-title:       58px;
+  --t-display:     96px;
+  --t-numeral:     250px;
+
+  --track-term:      0.08em;
+  --track-term-wide: 0.15em;
+
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 1080px;
+  height: 1920px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "IBM Plex Sans", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+.mono { font-family: "JetBrains Mono", ui-monospace, monospace; }
+
+/* faint hairline grid field — flat, no glow wash */
+.bg-grid {
+  position: absolute; inset: 0;
+  background-image:
+    linear-gradient(to right,  var(--border-dim) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--border-dim) 1px, transparent 1px);
+  background-size: 90px 90px;
+  opacity: 0.55;
+}
+
+/* flat card: surface-2 + ONE hairline + radius. No glow. No corner brackets. */
+.card {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+/* `01 // section name` — index takes the accent, rest stays dim */
+.eyebrow {
+  font-family: "JetBrains Mono", monospace;
+  font-size: var(--t-eyebrow);
+  text-transform: uppercase;
+  letter-spacing: var(--track-term-wide);
+  display: flex; align-items: center; gap: 14px;
+  color: var(--text-dim);
+}
+.eyebrow .idx { color: var(--accent); }
+
+.micro {
+  font-family: "JetBrains Mono", monospace;
+  font-size: var(--t-micro);
+  text-transform: uppercase;
+  letter-spacing: var(--track-term);
+  color: var(--text-dim);
+}
+
+/* thin large tabular numerals — the stat treatment */
+.numeral {
+  font-family: "JetBrains Mono", monospace;
+  font-weight: 300;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 0.9;
+}
+
+/* square status dot, never round */
+.dot { width: 12px; height: 12px; display: inline-block; background: var(--accent); }
+
+/* bordered mono chip */
+.pill {
+  display: inline-flex; align-items: center; gap: 14px;
+  border: 1px solid var(--border);
+  background: rgba(21, 22, 25, 0.6);
+  border-radius: 10px;
+  padding: 14px 24px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: var(--t-micro);
+  text-transform: uppercase;
+  letter-spacing: var(--track-term);
+  color: var(--text-muted);
+}
+
+/* hairline divider that fades at both ends */
+.rule {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--border), transparent);
+}
+
+/* the primary CTA — pinned white, never the accent */
+.cta {
+  display: inline-flex; align-items: center; gap: 18px;
+  background: var(--cta); color: var(--cta-fg);
+  border-radius: 12px;
+  padding: 28px 48px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 34px; font-weight: 500;
+  letter-spacing: -0.01em;
+}

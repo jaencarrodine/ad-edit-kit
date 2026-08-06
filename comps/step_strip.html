@@ -1,0 +1,307 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="tokens.css">
+<!--
+  step_strip.html — horizontal step-strip, FULL-FRAME takeover (paints var(- -bg)).
+  Deterministic: every animated value is a pure function of ?t. No CSS
+  animations, no rAF, no randomness. Holds forever — no exit; the pipeline cuts.
+
+  QUERY PARAMS
+    t=<seconds>   REQUIRED. Absolute time within the comp's own window.
+    cfg=<name>    a5_pillars (default) | a9_4steps  — see CFG table below.
+    accent=<a>    arctic|lava|vaporwave|burst|rosegold|oceanic|aurora|voltage|nebula
+                  (default from cfg: a5=burst, a9=rosegold).
+    beat=<b>      main (default) — draw-across (+ stall-into-the-wall on a9).
+                  breakthrough   — a9_4steps only: separate t-window. Strip
+                  returns fully assembled in its stalled state, the line winds
+                  up and PUNCHES THROUGH AUTOMATE to LIBERATE; AUTOMATE's
+                  block cracks open (lit), LIBERATE lands white.
+    dy=<px>       vertical offset of the whole stage block (default 0).
+
+  TIMELINES (never cut a segment shorter than its settle)
+    a5_pillars · main         brandbar/eyebrow 0.10 · steps 0.45+i*0.06 ·
+                              track draw 0.35–0.95 · line steps pillar-to-
+                              pillar 1.30–3.30 (each pillar lights as the tip
+                              arrives) · SETTLED 3.40
+    a9_4steps  · main         steps in by 1.15 · line 2.20–4.40, last segment
+                              is a 1.2s decel crawl INTO AUTOMATE (the wall,
+                              lights accent on contact) · calm 4px compression
+                              4.55–5.35 · SETTLED 5.50
+    a9_4steps  · breakthrough assembled stalled state rises 0.10–0.70 ·
+                              wind-up 1.05–1.30 · punch 1.30–1.75 (AUTOMATE
+                              cracks as the tip passes its center, LIBERATE
+                              lands white on arrival) · SETTLED 2.30
+
+  Safe areas: strip is 900px wide, centered — x:[90,990]; stage centers
+  vertically ~y:870, inside y:[280,1460]. Brandbar sits in top chrome.
+-->
+<style>
+  body { background: var(--bg); }
+  .r { will-change: opacity, transform; }
+
+  .brandbar {
+    position:absolute; top:0; left:0; right:0;
+    display:flex; align-items:center; justify-content:space-between;
+    padding:54px 90px;
+    font-family:"JetBrains Mono",monospace; font-size:var(--t-micro);
+    text-transform:uppercase; letter-spacing:var(--track-term);
+  }
+  .brandbar .l { display:flex; align-items:center; gap:16px; color:var(--text-muted); }
+  .brandbar .sep { color:var(--text-dim); }
+  .brandbar .r2 { color:var(--text-dim); }
+
+  .stage {
+    position:absolute; inset:0;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+  }
+  .eyebrow { justify-content:center; margin-bottom:74px; }
+
+  .strip { position:relative; width:900px; height:130px; }
+
+  /* base hairline track — drawn left->right on entrance */
+  .track {
+    position:absolute; left:0; right:0; bottom:40px; height:2px;
+    background:var(--border); transform-origin:left center;
+  }
+  /* accent progress line — width in px is the animated "tip" */
+  .prog {
+    position:absolute; left:0; bottom:38px; height:6px;
+    border-radius:3px; background:var(--accent);
+  }
+
+  .steps {
+    position:absolute; inset:0;
+    display:flex; justify-content:space-between; align-items:flex-end;
+  }
+  .step { display:flex; flex-direction:column; align-items:center; gap:22px; }
+
+  .num {
+    font-family:"JetBrains Mono",monospace; font-size:22px;
+    letter-spacing:var(--track-term-wide); font-variant-numeric:tabular-nums;
+  }
+
+  /* the block: two stacked half-copies so the wall can crack open along the
+     line. When the crack is 0 the halves tile seamlessly into one flat card. */
+  .blk {
+    position:relative;
+    font-family:"JetBrains Mono",monospace; font-size:28px; font-weight:400;
+    text-transform:uppercase; letter-spacing:0.06em; line-height:1;
+  }
+  .blk span { white-space:pre; }
+  .sz { display:block; padding:26px 22px; visibility:hidden; }
+  .half {
+    position:absolute; inset:0;
+    display:flex; align-items:center; justify-content:center;
+    background:var(--surface-2); border:1px solid var(--border);
+    border-radius:12px;
+  }
+  /* bottom clip overlaps 1px so the seam never bleeds the line behind it */
+  .h-top { clip-path:inset(0 0 50% 0); }
+  .h-bot { clip-path:inset(calc(50% - 1px) 0 0 0); }
+</style>
+</head>
+<body>
+  <div class="bg-grid"></div>
+  <div id="root"></div>
+<script>
+const Q = new URLSearchParams(location.search);
+const T    = parseFloat(Q.get('t')  || '0');
+const BEAT = Q.get('beat') || 'main';
+const DY   = parseFloat(Q.get('dy') || '0');
+
+/* ── house ease: cubic-bezier(0.16,1,0.3,1) as a pure function ── */
+function cbez(x1,y1,x2,y2){
+  const cx=3*x1, bx=3*(x2-x1)-cx, ax=1-cx-bx;
+  const cy=3*y1, by=3*(y2-y1)-cy, ay=1-cy-by;
+  const sx=t=>((ax*t+bx)*t+cx)*t, sy=t=>((ay*t+by)*t+cy)*t;
+  const dx=t=>(3*ax*t+2*bx)*t+cx;
+  return u=>{
+    if(u<=0)return 0; if(u>=1)return 1;
+    let t=u;
+    for(let i=0;i<8;i++){const e=sx(t)-u; if(Math.abs(e)<1e-6)break;
+      const d=dx(t); if(Math.abs(d)<1e-6)break; t-=e/d;}
+    return sy(Math.max(0,Math.min(1,t)));
+  };
+}
+const EASE = cbez(0.16,1,0.3,1);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const p=(t,a,b)=>clamp((t-a)/(b-a),0,1);
+const lerp=(a,b,x)=>a+(b-a)*x;
+
+/* ── per-ad presets ── */
+const CFG = {
+  // A5 — "three pillars", same labels as the curriculum rail · burst
+  a5_pillars: {steps:['IDENTIFY','BUILD','MAKE IT NATIVE'],
+               idx:'03', eb:'// the three pillars', accent:'burst', mode:'sweep'},
+  // A9 — "the book had 4 steps" … the wall at step 3 · rosegold
+  a9_4steps:  {steps:['DEFINE','ELIMINATE','AUTOMATE','LIBERATE'],
+               idx:'04', eb:'// the 4 steps', accent:'rosegold', mode:'wall',
+               wall:2, land:3},
+};
+const cfgName = CFG[Q.get('cfg')] ? Q.get('cfg') : 'a5_pillars';
+const C = CFG[cfgName];
+const ACCENTS = ['arctic','lava','vaporwave','burst','rosegold','oceanic',
+                 'aurora','voltage','nebula'];
+const ACCENT = ACCENTS.includes(Q.get('accent')) ? Q.get('accent') : C.accent;
+document.documentElement.style.setProperty('--accent', `var(--accent-${ACCENT})`);
+
+/* ── token colors resolved once for interpolation (all values come from
+      tokens.css — nothing hardcoded here) ── */
+const cssv = getComputedStyle(document.documentElement);
+const cval = n => cssv.getPropertyValue(n).trim();
+const rgb  = h => { h=h.replace('#',''); return [0,2,4].map(i=>parseInt(h.slice(i,i+2),16)); };
+const mix  = (h1,h2,x) => {
+  const a=rgb(h1), b=rgb(h2);
+  return `rgb(${a.map((v,i)=>Math.round(lerp(v,b[i],x))).join(',')})`;
+};
+const COL = {
+  dim:   cval('--text-dim'),   text: cval('--text'),
+  muted: cval('--text-muted'), cta:  cval('--cta'),
+  bd:    cval('--border'),     bds:  cval('--border-strong'),
+  acc:   cval('--accent-' + ACCENT),
+};
+
+/* ── static DOM ── */
+const N = C.steps.length;
+const root = document.getElementById('root');
+root.innerHTML = `
+  <div class="brandbar r" id="bb">
+    <span class="l"><span class="dot"></span><span>superagnt_</span>
+      <span class="sep">//</span><span>live cohort</span></span>
+    <span class="r2">free · 90 min</span>
+  </div>
+  <div class="stage" style="transform:translateY(${DY}px)">
+    <div class="eyebrow r" id="eb">
+      <span class="idx">${C.idx}</span><span>${C.eb}</span></div>
+    <div class="strip r" id="strip">
+      <div class="track" id="track"></div>
+      <div class="prog" id="prog"></div>
+      <div class="steps">${C.steps.map((s,i)=>
+        `<div class="step r" id="st${i}"><div class="num" id="nm${i}">0${i+1}</div>`+
+        `<div class="blk" id="bk${i}"><span class="sz">${s}</span>`+
+        `<div class="half h-top" id="ht${i}"><span>${s}</span></div>`+
+        `<div class="half h-bot" id="hb${i}"><span>${s}</span></div>`+
+        `</div></div>`).join('')}
+      </div>
+    </div>
+  </div>`;
+const $ = id => document.getElementById(id);
+
+/* entrance: rise + fade, 420ms, house ease. Translate is integer-rounded so
+   the block halves' clip seam always tiles pixel-exact over the line. */
+const rise = (el, a, px) => {
+  const e = EASE(p(T, a, a + 0.42));
+  el.style.opacity = e.toFixed(4);
+  el.style.transform = `translateY(${Math.round(lerp(px, 0, e))}px)`;
+};
+
+/* stepped progress: the tip eases segment-to-segment; segments are
+   non-overlapping and ascending, so the last one T has entered wins */
+function segTip(segs){
+  let x = 0;
+  for (const s of segs) if (T >= s.a) x = lerp(s.from, s.to, EASE(p(T, s.a, s.b)));
+  return x;
+}
+
+/* ── everything below is layout-measured, so it runs after fonts settle;
+      it is idempotent (pure T -> styles) and runs once more on fonts.ready ── */
+function apply(){
+  const stripR = $('strip').getBoundingClientRect();
+  const L=[], R=[], CTR=[];
+  for (let i=0;i<N;i++){
+    const r = $('bk'+i).getBoundingClientRect();
+    L.push(r.left - stripR.left); R.push(r.right - stripR.left);
+    CTR.push((r.left + r.right)/2 - stripR.left);
+  }
+  const W = stripR.width;
+  const wallX = C.mode==='wall' ? L[C.wall] - 2 : 0;
+  const landX = C.mode==='wall' ? L[C.land] - 2 : 0;
+
+  /* per-step dynamic state */
+  const st = C.steps.map(()=>({lb:COL.dim, nm:COL.dim, bd:COL.bd, bx:0, by:0, ck:0}));
+  let tip = 0, trackDraw = 1;
+
+  if (BEAT === 'breakthrough' && C.mode === 'wall'){
+    /* returns fully assembled in the stalled state, then the punch */
+    rise($('bb'), 0.10, 22); rise($('eb'), 0.16, 22); rise($('strip'), 0.22, 26);
+
+    for (let i=0;i<C.wall;i++){ st[i].lb=COL.text; st[i].nm=COL.muted; }
+    st[C.wall].lb=COL.acc; st[C.wall].nm=COL.acc; st[C.wall].bd=COL.acc;
+
+    const wu = EASE(p(T, 1.05, 1.30));                 // wind-up: pull back
+    tip = lerp(wallX + 4, wallX - 10, wu);
+    st[C.wall].bx = 4 * (1 - wu);                      // wall relaxes as line recoils
+    if (T >= 1.30) tip = lerp(wallX - 10, landX, EASE(p(T, 1.30, 1.75)));  // the punch
+
+    /* AUTOMATE cracks open as the tip drives through its center */
+    st[C.wall].ck = 4 * EASE(clamp((tip - CTR[C.wall]) / 60, 0, 1));
+
+    /* LIBERATE lands white on arrival — a clean color snap, no offset */
+    const lb = EASE(clamp((tip - (landX - 40)) / 40, 0, 1));
+    st[C.land].lb = mix(COL.dim, COL.cta, lb);
+    st[C.land].nm = mix(COL.dim, COL.cta, lb);
+    st[C.land].bd = mix(COL.bd,  COL.bds, lb);
+  } else {
+    /* main beat: chrome + steps stagger in, track draws, then the line */
+    rise($('bb'), 0.10, 22); rise($('eb'), 0.16, 22);
+    $('strip').style.opacity = 1;
+    for (let i=0;i<N;i++) rise($('st'+i), 0.45 + i*0.06, 22);
+    trackDraw = EASE(p(T, 0.35, 0.95));
+
+    if (C.mode === 'sweep'){
+      /* a5: pillar-to-pillar, each lights as the tip arrives, then run out */
+      const segs = [{a:1.30, b:1.70, from:0, to:CTR[0]}];
+      for (let i=1;i<N;i++) segs.push({a:1.15+0.55*i, b:1.70+0.55*i, from:CTR[i-1], to:CTR[i]});
+      segs.push({a:1.15+0.55*N, b:1.70+0.55*N, from:CTR[N-1], to:W});
+      tip = segTip(segs);
+      for (let i=0;i<N;i++){
+        const l = EASE(clamp((tip - (CTR[i]-70)) / 70, 0, 1));
+        st[i].lb = mix(COL.dim, COL.text, l);
+        st[i].nm = mix(COL.dim, COL.acc,  l);
+        st[i].bd = mix(COL.bd,  COL.bds,  l);
+      }
+    } else {
+      /* a9: through DEFINE and ELIMINATE, then a long decel crawl INTO the
+         wall; AUTOMATE lights accent on contact; calm 4px compression after */
+      tip = segTip([{a:2.20, b:2.65, from:0,      to:CTR[0]},
+                    {a:2.65, b:3.20, from:CTR[0], to:CTR[1]},
+                    {a:3.20, b:4.40, from:CTR[1], to:wallX}]);
+      const pr = EASE(p(T, 4.55, 5.35));               // the compression
+      tip += 4 * pr;
+      st[C.wall].bx = 4 * pr;
+      for (let i=0;i<C.wall;i++){
+        const d = EASE(clamp((tip - (CTR[i]-70)) / 70, 0, 1));
+        st[i].lb = mix(COL.dim, COL.text,  d);
+        st[i].nm = mix(COL.dim, COL.muted, d);
+      }
+      const w = EASE(clamp((tip - (wallX-90)) / 90, 0, 1));
+      st[C.wall].lb = mix(COL.dim, COL.acc, w);
+      st[C.wall].nm = mix(COL.dim, COL.acc, w);
+      st[C.wall].bd = mix(COL.bd,  COL.acc, w);
+    }
+  }
+
+  $('track').style.transform = `scaleX(${trackDraw.toFixed(4)})`;
+  $('prog').style.width = Math.max(0, tip).toFixed(1) + 'px';
+
+  for (let i=0;i<N;i++){
+    $('nm'+i).style.color = st[i].nm;
+    $('bk'+i).style.transform =
+      `translate(${st[i].bx.toFixed(1)}px,${st[i].by.toFixed(1)}px)`;
+    for (const h of [$('ht'+i), $('hb'+i)]){
+      h.style.color = st[i].lb;
+      h.style.borderColor = st[i].bd;
+    }
+    $('ht'+i).style.transform = `translateY(${(-st[i].ck).toFixed(1)}px)`;
+    $('hb'+i).style.transform = `translateY(${st[i].ck.toFixed(1)}px)`;
+  }
+}
+
+apply();                            /* sane frame even if fonts never land   */
+document.fonts.ready.then(apply);   /* re-measure once real metrics are in   */
+</script>
+</body>
+</html>

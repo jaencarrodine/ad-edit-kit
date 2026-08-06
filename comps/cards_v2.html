@@ -1,0 +1,295 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!--
+  CARDS_V2 — full-frame card family for A3 / A5 / A8 / A9 / A10.
+  Opaque takeover: paints var(--bg). Every frame is a PURE function of ?t.
+
+  Query params
+    ?t=<s>       seconds into the card (pipeline contract; default 0)
+    ?cfg=        a5_question       giant 3×? numeral; slow 1.00→1.02 scale across
+                                   its life; late beat: ? strikes + BARE MINIMUM tag
+                 a9_hours          HOURS LAST WEEK: + blank that HOLDS (no late beat)
+                 a9_hours_payoff   same card returns; late beat: >4 lands in the blank
+                 a9_copies         count-up 0 → 2,000,000, resolves as 2,000,000+
+                 a9_rule1          ELIMINATE BEFORE YOU AUTOMATE rule card
+                 a9_rule2          THE TASK YOU HATE MOST strikes →
+                                   SIMPLE + REPETITIVE lands
+                 guardrails        shield glyph draws + GUARDRAILS +
+                                   NOTHING WITHOUT YOUR EXPLICIT PERMISSION
+                                   (shared A9/A10 — pass accent per ad)
+                 a3_thesis_card    split-type thesis: CHATBOTS ANSWER QUESTIONS (dim)
+                                   / hairline sweep / AGENTS TAKE REAL WORK OFF
+                                   YOUR PLATE (white, lands hard)
+                 a8_open           THREE AGENTS RUN MY BUSINESS + moon chip
+                                   WHILE I'M ASLEEP
+    ?accent=     arctic|lava|vaporwave|burst|rosegold|oceanic|aurora|voltage|nebula
+                 overrides the per-config default (a5=burst, a9_*=rosegold,
+                 guardrails=rosegold — A10 passes voltage, a3=nebula, a8=vaporwave)
+    ?late=<s>    when the late beat fires. Applies to:
+                   a5_question      strike + tag           default 4.0
+                   a9_hours_payoff  >4 lands               default 0.9
+                   a9_copies        count RESOLVE time     default 2.2
+                                    (count runs 0.55 → late; never cut before late+0.4)
+                   a9_rule2         strike sweeps          default 1.7
+                                    (SIMPLE + REPETITIVE lands at late+0.30)
+                   a3_thesis_card   bottom line lands      default 1.5
+                                    (hairline sweeps at late−0.30)
+    ?dur=<s>     a5_question only — total card life; drives the linear
+                 1.00→1.02 scale ramp (default 6.0)
+
+  Entrances start at t=0.10 (60ms stagger, 420ms rise) like the a1 cards; the
+  card is fully dark at t=0. Settled by ~1.2s (plus late beats). Count-ups
+  always resolve before any exit — the pipeline cuts the card out, no exits here.
+-->
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="tokens.css">
+<style>
+  body { background: var(--bg); }
+
+  .r { will-change: opacity, transform; }   /* pin layers */
+
+  .brandbar {
+    position:absolute; top:0; left:0; right:0;
+    display:flex; align-items:center; justify-content:space-between;
+    padding:54px 90px;
+    font-family:"JetBrains Mono",monospace; font-size:var(--t-micro);
+    text-transform:uppercase; letter-spacing:var(--track-term);
+  }
+  .brandbar .l { display:flex; align-items:center; gap:16px; color:var(--text-muted); }
+  .brandbar .sep { color:var(--text-dim); }
+  .brandbar .r2 { color:var(--text-dim); }
+
+  /* safe area: x [90,990], y [280,1460] — stage centers inside it */
+  .stage {
+    position:absolute; left:0; right:0; top:280px; bottom:460px;
+    padding:0 90px;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    text-align:center;
+  }
+
+  .eyebrow { justify-content:center; }
+
+  /* mono display type — the a1 title treatment, uppercase for these cards */
+  .title {
+    font-family:"JetBrains Mono",monospace; font-weight:300;
+    font-size:88px; line-height:1.16; letter-spacing:-0.03em;
+    color:var(--text); max-width:900px; text-transform:uppercase;
+  }
+  .title .hl { color:var(--accent); }
+
+  /* thin giant tabular numerals */
+  .big {
+    font-family:"JetBrains Mono",monospace; font-weight:300;
+    font-variant-numeric:tabular-nums; letter-spacing:-0.03em;
+    line-height:0.95; color:var(--text);
+  }
+
+  /* accent strike-through, sweeps left→right via scaleX */
+  .struck { position:relative; display:inline-block; }
+  .sline {
+    position:absolute; left:-5%; right:-5%; top:50%;
+    background:var(--accent); transform-origin:left center;
+  }
+
+  .mlabel {
+    font-family:"JetBrains Mono",monospace; text-transform:uppercase;
+    letter-spacing:var(--track-term-wide); color:var(--text-muted);
+  }
+
+  .pill { color:var(--text); font-size:30px; padding:20px 34px; gap:18px; }
+</style>
+</head>
+<body>
+  <div class="bg-grid"></div>
+  <div id="root"></div>
+<script>
+const Q = new URLSearchParams(location.search);
+const T = parseFloat(Q.get('t') || '0');
+
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const p=(t,a,b)=>clamp((t-a)/(b-a),0,1);
+const lerp=(a,b,x)=>a+(b-a)*x;
+const f1=n=>n.toFixed(1), f3=n=>n.toFixed(3);
+
+/* the one easing token — cubic-bezier(0.16,1,0.3,1) as a pure function of t */
+function bezier(p1x,p1y,p2x,p2y){
+  const cx=3*p1x, bx=3*(p2x-p1x)-cx, ax=1-cx-bx;
+  const cy=3*p1y, by=3*(p2y-p1y)-cy, ay=1-cy-by;
+  const sx=t=>((ax*t+bx)*t+cx)*t;
+  const dsx=t=>(3*ax*t+2*bx)*t+cx;
+  const sy=t=>((ay*t+by)*t+cy)*t;
+  return x=>{
+    if(x<=0) return 0; if(x>=1) return 1;
+    let t=x;
+    for(let i=0;i<8;i++){const d=dsx(t); if(Math.abs(d)<1e-6)break; t-=(sx(t)-x)/d;}
+    t=clamp(t,0,1);
+    if(Math.abs(sx(t)-x)>1e-4){let lo=0,hi=1;while(hi-lo>1e-5){t=(lo+hi)/2;if(sx(t)<x)lo=t;else hi=t;}}
+    return sy(t);
+  };
+}
+const EASE = bezier(0.16,1,0.3,1);
+const E=(a,d)=>EASE(p(T,a,a+d));
+
+/* staggered entrance — 60ms interval, 420ms rise (the a1 grammar) */
+function rise(i,t0,dy=22){
+  const e=E(t0+i*0.06,0.42);
+  return `opacity:${f3(e)};transform:translateY(${f1(lerp(dy,0,e))}px)`;
+}
+/* a harder landing — 320ms, settles from above-scale, for payoff beats */
+function land(a,d=0.32,dy=36){
+  const e=E(a,d);
+  return `opacity:${f3(e)};transform:translateY(${f1(lerp(dy,0,e))}px) scale(${(1.04-0.04*e).toFixed(4)})`;
+}
+
+/* ── configs ─────────────────────────────────────────────────────────── */
+const DEF = {
+  a5_question:     { accent:'burst',     late:4.0, dur:6.0 },
+  a9_hours:        { accent:'rosegold' },
+  a9_hours_payoff: { accent:'rosegold',  late:0.9 },
+  a9_copies:       { accent:'rosegold',  late:2.2 },
+  a9_rule1:        { accent:'rosegold' },
+  a9_rule2:        { accent:'rosegold',  late:1.7 },
+  guardrails:      { accent:'rosegold' },           /* A10 passes ?accent=voltage */
+  a3_thesis_card:  { accent:'nebula',    late:1.5 },
+  a8_open:         { accent:'vaporwave' },
+};
+const NAME = DEF[Q.get('cfg')] ? Q.get('cfg') : 'a5_question';
+const cfg  = DEF[NAME];
+
+const ACCENTS=['arctic','lava','vaporwave','burst','rosegold','oceanic','aurora','voltage','nebula'];
+const accName = ACCENTS.includes(Q.get('accent')) ? Q.get('accent') : cfg.accent;
+document.documentElement.style.setProperty('--accent', `var(--accent-${accName})`);
+
+const LATE = Q.has('late') ? parseFloat(Q.get('late')) : (cfg.late ?? 0);
+const DUR  = Q.has('dur')  ? parseFloat(Q.get('dur'))  : (cfg.dur  ?? 6.0);
+
+const brandbar = () => `
+  <div class="brandbar r" style="${rise(0,0.10)}">
+    <span class="l"><span class="dot"></span><span>superagnt_</span>
+      <span class="sep">//</span><span>live cohort</span></span>
+    <span class="r2">free · 90 min</span>
+  </div>`;
+
+/* ── renderers ───────────────────────────────────────────────────────── */
+const R = {};
+
+/* A5 — "has your output tripled?" · giant 3×? · late: ? strikes, tag lands */
+R.a5_question = () => {
+  const sc = 1 + 0.02*clamp(T/DUR,0,1);            /* slow scale across its life */
+  const s  = E(LATE,0.30);                          /* strike sweep over the ? */
+  return `<div class="stage">
+    <div class="micro r" style="font-size:26px;${rise(1,0.10)}">// your output</div>
+    <div style="margin-top:90px;transform:scale(${sc.toFixed(4)})">
+      <div class="big r" style="font-size:320px;${rise(2,0.10)}">3×<span class="struck"><span
+        style="opacity:${f3(1-0.55*s)}">?</span><span class="sline"
+        style="height:14px;margin-top:-7px;transform:scaleX(${s.toFixed(4)})"></span></span></div>
+    </div>
+    <div class="r" style="margin-top:110px;${land(LATE+0.16,0.36)}">
+      <span class="pill"><span class="dot"></span>bare minimum</span>
+    </div>
+  </div>`;
+};
+
+/* A9 — HOURS LAST WEEK: __ (blank holds) / payoff: >4 lands in the blank */
+const hoursCard = payoff => `<div class="stage">
+    <div class="mlabel r" style="font-size:46px;${rise(1,0.10)}">hours last week:</div>
+    <div style="height:280px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;margin-top:44px">
+      ${payoff ? `<div class="big r" style="font-size:230px;color:var(--accent);${land(LATE,0.36,44)}">&gt;4</div>` : ''}
+      <div class="r" style="width:340px;height:6px;background:var(--border-strong);margin-top:30px;${rise(2,0.10)}"></div>
+    </div>
+  </div>`;
+R.a9_hours        = () => hoursCard(false);
+R.a9_hours_payoff = () => hoursCard(true);
+
+/* A9 — OVER 2,000,000+ COPIES count-up; + lands as the count resolves */
+R.a9_copies = () => {
+  /* count runs 0.55 → LATE; floor the window so a degenerate ?late can't NaN the roll */
+  const v = Math.round(2000000*E(0.55, Math.max(LATE-0.55, 0.2)));
+  const pe = E(LATE+0.04,0.30);                     /* the + rises at resolve */
+  return `<div class="stage">
+    <div class="micro r" style="font-size:26px;${rise(1,0.10)}">// the 4-hour workweek</div>
+    <div class="mlabel r" style="margin-top:120px;font-size:36px;${rise(2,0.10)}">over</div>
+    <div class="big r" style="margin-top:40px;font-size:150px;${rise(3,0.10)}"><span
+      style="position:relative;display:inline-block;left:-30px">${v.toLocaleString('en-US')}<span
+      style="position:absolute;right:-0.66em;top:-0.03em;color:var(--accent);opacity:${f3(pe)};transform:translateY(${f1(lerp(20,0,pe))}px)">+</span></span></div>
+    <div class="mlabel r" style="margin-top:48px;font-size:36px;${rise(4,0.10)}">copies</div>
+  </div>`;
+};
+
+/* A9 — rule card #1 */
+R.a9_rule1 = () => `<div class="stage">
+    <div class="eyebrow r" style="${rise(1,0.10)}"><span class="idx">01</span><span>// the rule</span></div>
+    <h1 class="title r" style="margin-top:70px;${rise(2,0.10)}"><span class="hl">Eliminate</span> before<br>you automate</h1>
+  </div>`;
+
+/* A9 — rule card #2: HATE MOST strikes → SIMPLE + REPETITIVE lands */
+R.a9_rule2 = () => {
+  const s1=E(LATE,0.34);
+  const dim=1-0.55*E(LATE,0.34);
+  return `<div class="stage">
+    <div class="eyebrow r" style="${rise(1,0.10)}"><span class="idx">02</span><span>// the rule</span></div>
+    <div class="r" style="margin-top:76px;font-family:'JetBrains Mono',monospace;font-weight:300;font-size:64px;letter-spacing:-0.02em;line-height:1.34;text-transform:uppercase;color:var(--text);${rise(2,0.10)}">
+      <div class="struck"><span style="opacity:${f3(dim)}">the task you hate most</span><span class="sline"
+        style="height:7px;margin-top:-3px;transform:scaleX(${s1.toFixed(4)})"></span></div>
+    </div>
+    <div class="r" style="margin-top:90px;font-family:'JetBrains Mono',monospace;font-weight:300;font-size:80px;letter-spacing:-0.03em;text-transform:uppercase;color:var(--text);${land(LATE+0.30,0.34,40)}">simple <span style="color:var(--accent)">+</span> repetitive</div>
+  </div>`;
+};
+
+/* A9+A10 shared — shield glyph draws, GUARDRAILS, permission line */
+R.guardrails = () => {
+  const draw=E(0.30,0.65), inner=E(0.85,0.35), dot=E(1.05,0.30);
+  const shield='M60 6 L110 24 V64 C110 98 90 120 60 134 C30 120 10 98 10 64 V24 Z';
+  return `<div class="stage">
+    <div class="r" style="${rise(1,0.10)}">
+      <svg width="180" height="210" viewBox="0 0 120 140" fill="none">
+        <path d="${shield}" stroke="var(--accent)" stroke-width="3" pathLength="1"
+          stroke-dasharray="1" stroke-dashoffset="${(1-draw).toFixed(4)}" stroke-linejoin="round"/>
+        <path d="${shield}" stroke="var(--border-strong)" stroke-width="2" opacity="${f3(inner)}"
+          transform="translate(60 70) scale(0.76) translate(-60 -70)" stroke-linejoin="round"/>
+        <rect x="53" y="59" width="14" height="14" fill="var(--accent)" opacity="${f3(dot)}"/>
+      </svg>
+    </div>
+    <div class="r" style="margin-top:76px;font-family:'JetBrains Mono',monospace;font-weight:300;font-size:96px;letter-spacing:0.04em;text-transform:uppercase;color:var(--text);${rise(0,0.60)}">guardrails</div>
+    <div class="micro r" style="margin-top:52px;font-size:30px;${rise(0,0.85)}">nothing without <span style="color:var(--text)">your explicit permission</span></div>
+  </div>`;
+};
+
+/* A3 — split-type thesis; bottom lands hard at ?late */
+R.a3_thesis_card = () => {
+  const e1=E(0.30,0.44);
+  const dimTop=1-0.40*E(LATE,0.30);
+  const sw=E(LATE-0.30,0.35);
+  const line=(txt,i)=>`<div class="r" style="${land(LATE+i*0.06,0.32,40)}">${txt}</div>`;
+  return `<div class="stage">
+    <div style="opacity:${f3(e1*dimTop)};transform:translateY(${f1(lerp(24,0,e1))}px);font-family:'JetBrains Mono',monospace;font-weight:300;font-size:60px;letter-spacing:-0.02em;line-height:1.3;text-transform:uppercase;color:var(--text-muted)">
+      <div>chatbots</div><div>answer questions</div>
+    </div>
+    <div style="width:760px;height:2px;background:var(--accent);transform:scaleX(${sw.toFixed(4)});transform-origin:left center;margin:78px 0"></div>
+    <div style="font-family:'JetBrains Mono',monospace;font-weight:300;font-size:84px;letter-spacing:-0.03em;line-height:1.16;text-transform:uppercase;color:var(--text)">
+      ${line('agents take',0)}${line('real work',1)}${line('off your plate',2)}
+    </div>
+  </div>`;
+};
+
+/* A8 — cold open: three dots, THREE AGENTS RUN MY BUSINESS, moon chip */
+R.a8_open = () => {
+  const dots=[0,1,2].map(i=>`<span class="dot" style="width:16px;height:16px;opacity:${f3(E(0.16+i*0.06,0.30))}"></span>`).join('');
+  return `<div class="stage">
+    <div class="r" style="display:flex;gap:22px;${rise(1,0.10)}">${dots}</div>
+    <h1 class="title r" style="margin-top:76px;${rise(2,0.10)}"><span class="hl">Three agents</span><br>run my business</h1>
+    <div class="r" style="margin-top:96px;${rise(4,0.10)}">
+      <span class="pill"><svg width="30" height="30" viewBox="0 0 40 40">
+        <mask id="mn"><rect width="40" height="40" fill="white"/><circle cx="27" cy="13" r="12" fill="black"/></mask>
+        <circle cx="20" cy="20" r="14" fill="var(--accent)" mask="url(#mn)"/>
+      </svg>while i&rsquo;m asleep</span>
+    </div>
+  </div>`;
+};
+
+document.getElementById('root').innerHTML = brandbar() + R[NAME]();
+</script>
+</body>
+</html>

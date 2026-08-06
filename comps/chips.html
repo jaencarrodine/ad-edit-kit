@@ -1,0 +1,215 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="tokens.css">
+<!--
+  chips.html — parameterized chip / eyebrow OVERLAY comp (TRANSPARENT).
+  Render with ALPHA=1 (--default-background-color=00000000); composites over footage.
+
+  QUERY PARAMS
+    t=<seconds>   REQUIRED. Every animated value is a pure function of t.
+                  Entrance begins at t=0 (rise 24px + fade, 420ms, house ease).
+                  Chips HOLD forever — no exit; the pipeline cuts.
+    cfg=<name>    Preset from the CFG table below (sets style+text+accent).
+                  Explicit style/text/accent params OVERRIDE the preset.
+    style=<s>     eyebrow     mono micro uppercase in a hairline box, accent "//" prefix
+                  strike      text types in (45ms/char from t=0.30), then an accent
+                              rule sweeps through it and the text dims.
+                              typeEnd   = 0.30 + n*0.045
+                              strike    = typeEnd+0.45 .. typeEnd+0.80  (350ms)
+                  moon        crescent glyph (accent) + mono uppercase text
+                  glyph_clock moon + clock glyph pair, 60ms stagger.
+                              NO text ever renders (hard rule: no literal time
+                              strings in the batch) — ?text is ignored.
+                  stat        bigger numeric chip: JetBrains Mono 300, 64px,
+                              tabular-nums, white. Static — no count-up.
+    text=<urlenc> chip copy. Separator glyphs (· / — = ✕ ×) render in the accent;
+                  everything else stays white/muted (white never takes accent).
+    accent=<a>    arctic|lava|vaporwave|burst|rosegold|oceanic|aurora|voltage|nebula
+                  (default arctic). Sets --accent from tokens.css.
+    y=<px>        top of the chip row (default 1340). Keep the chip inside the
+                  y:[280,1460] safe area — captions live below, brandbar above.
+
+  TIMING SANITY: the strike beat fully resolves by typeEnd+0.80s; never cut a
+  strike-chip segment shorter than that.
+-->
+<style>
+  /* transparent — this comp only ever renders as an alpha overlay track */
+  html, body { background: transparent; }
+
+  .row {
+    position:absolute; left:90px; right:90px;
+    display:flex; justify-content:center;
+  }
+
+  /* shared chip surface — a1 chip grammar: flat surface, ONE hairline, no glow */
+  .chip {
+    display:inline-flex; align-items:center; gap:18px;
+    background:rgba(21,22,25,0.92);
+    border:1px solid var(--border);
+    border-radius:12px;
+    max-width:900px;
+  }
+
+  /* eyebrow / moon — mono micro uppercase */
+  .chip.eyebrow, .chip.moon {
+    padding:20px 34px;
+    font-family:"JetBrains Mono",monospace; font-size:30px;
+    text-transform:uppercase; letter-spacing:var(--track-term);
+    color:var(--text-muted); line-height:1.3;
+  }
+  .chip.eyebrow { letter-spacing:var(--track-term-wide); }
+  .chip.eyebrow .pre { color:var(--accent); }
+
+  /* strike — sentence case pass-through, heavier presence */
+  .chip.strike {
+    padding:22px 38px;
+    font-family:"JetBrains Mono",monospace; font-size:36px; font-weight:500;
+    letter-spacing:0.02em; color:var(--text); line-height:1.25;
+  }
+  .tx { position:relative; white-space:pre; }
+  .tx .ghost { visibility:hidden; }           /* sizes the box from frame 0 */
+  .tx .live  { position:absolute; left:0; top:0; white-space:pre; }
+  .tx .strk  {
+    position:absolute; left:-6px; right:-6px; top:50%; margin-top:-2px;
+    height:4px; background:var(--accent); transform-origin:left center;
+  }
+
+  /* stat — the numeral treatment, white anchor */
+  .chip.stat {
+    padding:26px 46px;
+    font-family:"JetBrains Mono",monospace; font-weight:300; font-size:64px;
+    font-variant-numeric:tabular-nums; letter-spacing:-0.02em;
+    color:var(--text); line-height:1; white-space:pre;
+  }
+
+  /* glyph pair chip */
+  .chip.glyph_clock { padding:24px 40px; gap:26px; }
+
+  .ax { color:var(--accent); }                /* separator glyphs take accent */
+  .g  { display:flex; align-items:center; }   /* svg glyph wrapper */
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const Q = new URLSearchParams(location.search);
+const T = parseFloat(Q.get('t') || '0');
+
+/* ── house ease: cubic-bezier(0.16,1,0.3,1) as a pure function ── */
+function cbez(x1,y1,x2,y2){
+  const cx=3*x1, bx=3*(x2-x1)-cx, ax=1-cx-bx;
+  const cy=3*y1, by=3*(y2-y1)-cy, ay=1-cy-by;
+  const sx=t=>((ax*t+bx)*t+cx)*t, sy=t=>((ay*t+by)*t+cy)*t;
+  const dx=t=>(3*ax*t+2*bx)*t+cx;
+  return u=>{
+    if(u<=0)return 0; if(u>=1)return 1;
+    let t=u;
+    for(let i=0;i<8;i++){const e=sx(t)-u; if(Math.abs(e)<1e-6)break;
+      const d=dx(t); if(Math.abs(d)<1e-6)break; t-=e/d;}
+    return sy(Math.max(0,Math.min(1,t)));
+  };
+}
+const EASE = cbez(0.16,1,0.3,1);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const p=(t,a,b)=>clamp((t-a)/(b-a),0,1);
+const lerp=(a,b,x)=>a+(b-a)*x;
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const SEP='·/—=✕×';
+const markup=s=>[...s].map(ch=>SEP.includes(ch)?`<span class="ax">${ch}</span>`:esc(ch)).join('');
+
+/* ── per-ad presets (every chip in the batch renders through here) ── */
+const CFG = {
+  // A2 · arctic
+  a2_fed_up:      {style:'eyebrow',     text:'FED UP?',                       accent:'arctic'},
+  a2_secret:      {style:'eyebrow',     text:'THE SECRET',                    accent:'arctic'},
+  // A3 · nebula
+  a3_sleep:       {style:'moon',        text:'WHILE THEY SLEEP',              accent:'nebula'},
+  a3_not_yet:     {style:'eyebrow',     text:'NOT LEVERAGING AGENTS — YET',   accent:'nebula'},
+  // A4 · lava
+  a4_no_skills:   {style:'eyebrow',     text:'NO TECHNICAL SKILLS',           accent:'lava'},
+  a4_chatbot:     {style:'eyebrow',     text:'IF YOU CAN USE A CHATBOT',      accent:'lava'},   // D8 default
+  // A5 · burst
+  a5_sleep:       {style:'moon',        text:'WHILE YOU SLEEP',               accent:'burst'},
+  a5_90min:       {style:'stat',        text:'90 MIN · FREE',                 accent:'burst'},
+  a5_theory:      {style:'strike',      text:'THEORY',                        accent:'burst'},
+  // A6 · oceanic
+  a6_mistake:     {style:'eyebrow',     text:'THE MISTAKE',                   accent:'oceanic'},
+  a6_ai_sdrs:     {style:'strike',      text:'AI SDRs',                       accent:'oceanic'},
+  a6_easy:        {style:'eyebrow',     text:'INCREDIBLY EASY',               accent:'oceanic'},
+  // A8 · vaporwave
+  a8_asleep:      {style:'moon',        text:"WHILE I'M ASLEEP",              accent:'vaporwave'},
+  a8_learns:      {style:'eyebrow',     text:'LEARNS HOW YOU WORK',           accent:'vaporwave'},
+  a8_no_dev:      {style:'eyebrow',     text:'NO DEVELOPER',                  accent:'vaporwave'},
+  // A9 · rosegold
+  a9_twice:       {style:'eyebrow',     text:'READ IT TWICE.',                accent:'rosegold'},
+  a9_founder:     {style:'eyebrow',     text:'FOUNDER = FIRST IN · LAST OUT', accent:'rosegold'},
+  a9_late:        {style:'glyph_clock',                                       accent:'rosegold'},
+  // A10 · voltage
+  a10_pipeline:   {style:'eyebrow',     text:'FULL PIPELINE · NO LIFE',       accent:'voltage'},
+  a10_247:        {style:'stat',        text:'24/7',                          accent:'voltage'},
+};
+
+const cfg    = CFG[Q.get('cfg')] || {};
+const STYLE  = Q.get('style')  || cfg.style  || 'eyebrow';
+const TEXT   = Q.get('text')   != null ? Q.get('text') : (cfg.text || 'CHIP');
+const ACCENT = Q.get('accent') || cfg.accent || 'arctic';
+const Y      = parseFloat(Q.get('y') || '1340');
+
+const ACC = {arctic:1,lava:1,vaporwave:1,burst:1,rosegold:1,oceanic:1,aurora:1,voltage:1,nebula:1};
+document.documentElement.style.setProperty('--accent',
+  `var(--accent-${ACC[ACCENT] ? ACCENT : 'arctic'})`);
+
+/* ── entrance: rise 24px + fade over 420ms, hold, NO exit ── */
+const IN = EASE(p(T, 0, 0.42));
+
+/* ── glyphs (flat SVG, accent fill/stroke, no glow) ── */
+const moonSvg = s =>
+  `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="var(--accent)">
+     <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`;
+const clockSvg = s =>
+  `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none"
+        stroke="var(--accent)" stroke-width="2" stroke-linecap="round">
+     <circle cx="12" cy="12" r="9"/>
+     <line x1="12" y1="12" x2="12" y2="6.6"/>
+     <line x1="12" y1="12" x2="15.1" y2="10.2"/></svg>`;
+
+/* inner-element stagger (glyph pair): 60ms apart, small secondary rise */
+function sub(i, t0){
+  const e = EASE(p(T, t0 + i*0.06, t0 + i*0.06 + 0.36));
+  return `opacity:${e};transform:translateY(${lerp(12,0,e).toFixed(1)}px)`;
+}
+
+let inner = '';
+if (STYLE === 'eyebrow') {
+  inner = `<span class="pre">//</span><span>${markup(TEXT)}</span>`;
+} else if (STYLE === 'moon') {
+  inner = `<span class="g">${moonSvg(34)}</span><span>${markup(TEXT)}</span>`;
+} else if (STYLE === 'stat') {
+  inner = `<span>${markup(TEXT)}</span>`;
+} else if (STYLE === 'glyph_clock') {
+  /* NO time text — glyphs only */
+  inner = `<span class="g" style="${sub(0,0.12)}">${moonSvg(42)}</span>
+           <span class="g" style="${sub(1,0.12)}">${clockSvg(42)}</span>`;
+} else if (STYLE === 'strike') {
+  const per = 0.045, t0 = 0.30, n = [...TEXT].length;
+  const typeEnd = t0 + n*per;
+  const sp = EASE(p(T, typeEnd + 0.45, typeEnd + 0.80));   // strike sweep
+  const chars = [...TEXT].map((ch,i)=>
+    `<span style="opacity:${p(T, t0+i*per, t0+i*per+0.08)}">${
+      SEP.includes(ch)?`<span class="ax">${ch}</span>`:esc(ch)}</span>`).join('');
+  /* NOTE: .tx is white-space:pre — keep this markup on ONE line, or the
+     template-literal newlines render as real line breaks. */
+  inner = `<span class="tx"><span class="ghost">${esc(TEXT)}</span><span class="live" style="opacity:${(1-0.55*sp).toFixed(3)}">${chars}</span><span class="strk" style="transform:scaleX(${sp.toFixed(4)})"></span></span>`;
+}
+
+document.getElementById('root').innerHTML = `
+  <div class="row" style="top:${Y}px;opacity:${IN};
+       transform:translateY(${lerp(24,0,IN).toFixed(1)}px)">
+    <span class="chip ${STYLE}">${inner}</span>
+  </div>`;
+</script>
+</body>
+</html>

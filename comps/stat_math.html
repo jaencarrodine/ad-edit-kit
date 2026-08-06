@@ -1,0 +1,386 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!--
+  STAT_MATH — numeric-moment comp. Full-frame takeover: paints var(--bg).
+  Every frame is a PURE function of ?t — no CSS animations, no rAF, no randomness.
+
+  Query params
+    ?t=<s>       seconds into the comp (default 0)
+    ?cfg=        a4_cost (default) | a3_antihype | a5_ladder | a7_perhead
+    ?accent=     arctic|lava|vaporwave|burst|rosegold|oceanic|aurora|voltage|nebula
+                 overrides per-config default (a4_cost=lava, a3_antihype=nebula,
+                 a5_ladder=burst, a7_perhead=aurora)
+    ?bar=0       hide the brandbar (default 1 = shown)
+    ?idx=        eyebrow index override (defaults per config below)
+
+  Per-config beat-start overrides (floats, seconds) so beats re-time to VO
+  without editing this file:
+    a4_cost      m2 = fraction-bar beat start        (default 4.80)
+                 m3 = real-cost beat start           (default 7.60)
+                 · suggested duration 10.5s
+                 beat 1: 10 hrs/wk -> x $50/hr -> rule -> $2,000/mo count-up
+                 (rolls 2.50-3.40, slam-settles; count always resolves first)
+                 beat 2 (m2): cost bar rises full at m2, compresses to a 4.5%
+                 sliver over m2+0.8..m2+1.4, "AI AGENT · A FRACTION OF THE
+                 COST" label lands m2+1.5 (no agent-price numeral, per plan)
+                 beat 3 (m3): stack dims, figure strikes, THE REAL COST replaces
+                 the bar, white line "the things that move the needle" rises
+    a3_antihype  st = strike start (default 2.60) · wl = white line (default 3.70)
+                 · suggested duration 6.5s
+                 "2x MARGINS" types 0.40-1.00, "+500%" types 1.20-1.80, both
+                 strike+dim at st, white outcome line rises at wl
+    a5_ladder    s2 = 5x land (default 1.40) · s3 = 10x land (default 2.30)
+                 sp = split start (default 3.60) · suggested duration 7.5s
+                 3x/5x/10x steps rise on their own t, 10x tops out on accent;
+                 frame splits beneath: SMARTER / MORE HOURS strike left,
+                 THEY HAND OFF BUSY WORK lights white right
+    a7_perhead   sk = strike start (default 2.10) · ld = PER PERSON land (3.00)
+                 · suggested duration 5.5s
+                 MILLIONS (generic numeral only — never a dollar figure);
+                 PER TEAM strikes, PER PERSON lands on accent
+
+  Render:
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless
+    --disable-gpu --hide-scrollbars --force-device-scale-factor=1
+    --window-size=1080,1920 --virtual-time-budget=3000
+    --screenshot=out.png "file://.../stat_math.html?t=3.6&cfg=a4_cost"
+-->
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="tokens.css">
+<style>
+  body { background: var(--bg); }
+
+  .r { will-change: opacity, transform; }
+
+  .brandbar {
+    position:absolute; top:0; left:0; right:0;
+    display:flex; align-items:center; justify-content:space-between;
+    padding:54px 90px;
+    font-family:"JetBrains Mono",monospace; font-size:var(--t-micro);
+    text-transform:uppercase; letter-spacing:var(--track-term);
+  }
+  .brandbar .l { display:flex; align-items:center; gap:16px; color:var(--text-muted); }
+  .brandbar .sep { color:var(--text-dim); }
+  .brandbar .r2 { color:var(--text-dim); }
+
+  /* safe area: x [90,990], y [280,1460]; captions live below, brandbar above */
+  .stage {
+    position:absolute; inset:0;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    padding:280px 90px 460px;
+    text-align:center;
+  }
+
+  .eyebrow { justify-content:center; }
+
+  /* strike wrapper: .sl width is driven inline as a function of t */
+  .sw { position:relative; display:inline-block; }
+  .sw .sl {
+    position:absolute; left:-3%; top:50%; height:6px;
+    transform:translateY(-50%); background:var(--accent);
+  }
+
+  /* ── a4_cost ─────────────────────────────────────────────── */
+  .mathstack { display:flex; flex-direction:column; align-items:flex-end; margin-top:64px; }
+  .mrow {
+    font-family:"JetBrains Mono",monospace; font-weight:300; font-size:84px;
+    letter-spacing:-0.03em; line-height:1.18; color:var(--text);
+    font-variant-numeric:tabular-nums;
+  }
+  .mrule { align-self:stretch; height:2px; background:var(--border-strong);
+           margin:30px 0 34px; transform-origin:right center; }
+  .mnum {
+    font-family:"JetBrains Mono",monospace; font-weight:300; font-size:132px;
+    letter-spacing:-0.04em; line-height:1; color:var(--accent);
+    font-variant-numeric:tabular-nums; transform-origin:right center;
+  }
+  .swap { position:relative; width:780px; height:330px; margin-top:96px; }
+  .swap > div { position:absolute; inset:0; }
+  .cost { display:flex; flex-direction:column; justify-content:center; }
+  .cost .meta {
+    display:flex; justify-content:space-between; margin-bottom:20px;
+    font-family:"JetBrains Mono",monospace; font-size:var(--t-micro);
+    text-transform:uppercase; letter-spacing:var(--track-term);
+    color:var(--text-muted); font-variant-numeric:tabular-nums;
+  }
+  .cost .track {
+    height:40px; border:1px solid var(--border); border-radius:8px;
+    background:var(--surface); position:relative; overflow:hidden;
+  }
+  .cost .fill { position:absolute; left:0; top:0; bottom:0; background:var(--accent); }
+  .rc { display:flex; flex-direction:column; align-items:center;
+        justify-content:center; gap:38px; }
+  .rc .big {
+    font-family:"JetBrains Mono",monospace; font-size:64px; font-weight:400;
+    letter-spacing:0.08em; text-transform:uppercase; color:var(--text);
+  }
+  .rc .white {
+    font-family:"IBM Plex Sans",sans-serif; font-size:46px; font-weight:500;
+    color:var(--cta);
+  }
+
+  /* ── a3_antihype ─────────────────────────────────────────── */
+  .hype1 {
+    font-family:"JetBrains Mono",monospace; font-weight:300; font-size:96px;
+    letter-spacing:-0.02em; line-height:1.1; min-height:1.1em; color:var(--text);
+    text-align:left; font-variant-numeric:tabular-nums;
+  }
+  .hype2 {
+    font-family:"JetBrains Mono",monospace; font-weight:300; font-size:200px;
+    letter-spacing:-0.04em; line-height:1.05; min-height:1.05em; color:var(--text);
+    text-align:left; font-variant-numeric:tabular-nums;
+  }
+  .outcome {
+    font-family:"JetBrains Mono",monospace; font-size:46px; font-weight:500;
+    letter-spacing:0.04em; line-height:1.45; text-transform:uppercase;
+    color:var(--cta); max-width:860px;
+  }
+
+  /* ── a5_ladder ───────────────────────────────────────────── */
+  .ladder { display:flex; align-items:flex-end; gap:36px; margin-top:60px; }
+  .stepc {
+    width:262px; background:var(--surface-2); border:1px solid var(--border);
+    border-radius:var(--radius);
+    display:flex; align-items:flex-start; justify-content:center; padding-top:36px;
+    transform-origin:center bottom;
+  }
+  .stepc .sn {
+    font-family:"JetBrains Mono",monospace; font-weight:300;
+    letter-spacing:-0.03em; color:var(--text); font-variant-numeric:tabular-nums;
+    line-height:1;
+  }
+  .lbase { width:858px; height:1px; background:var(--border-strong);
+           transform-origin:left center; }
+  .split { position:relative; width:900px; margin-top:88px; display:flex; }
+  .split .vdiv {
+    position:absolute; left:50%; top:0; width:1px; background:var(--border-strong);
+    transform-origin:center top;
+  }
+  .split .col { flex:1; display:flex; flex-direction:column; gap:52px;
+                align-items:center; justify-content:center; padding:26px 0; }
+  .sitem {
+    font-family:"JetBrains Mono",monospace; font-size:42px; font-weight:400;
+    letter-spacing:0.06em; text-transform:uppercase; color:var(--text-muted);
+  }
+  .payoff {
+    font-family:"JetBrains Mono",monospace; font-size:42px; font-weight:500;
+    letter-spacing:0.05em; text-transform:uppercase; color:var(--cta);
+    line-height:1.5; max-width:400px;
+  }
+
+  /* ── a7_perhead ──────────────────────────────────────────── */
+  .mil {
+    font-family:"JetBrains Mono",monospace; font-weight:300; font-size:168px;
+    letter-spacing:-0.03em; line-height:1; color:var(--text); margin-top:70px;
+  }
+  .pt {
+    font-family:"JetBrains Mono",monospace; font-weight:300; font-size:64px;
+    letter-spacing:0.12em; text-transform:uppercase; color:var(--text-muted);
+  }
+  .pp {
+    font-family:"JetBrains Mono",monospace; font-weight:400; font-size:82px;
+    letter-spacing:0.10em; text-transform:uppercase; color:var(--accent);
+    transform-origin:center bottom;
+  }
+</style>
+</head>
+<body>
+  <div class="bg-grid"></div>
+  <div id="root"></div>
+<script>
+const Q = new URLSearchParams(location.search);
+const T = parseFloat(Q.get('t') || '0');
+const CFG = Q.get('cfg') || 'a4_cost';
+const qf = (k,d)=>{ const v=parseFloat(Q.get(k)); return isNaN(v)?d:v; };
+
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const p=(t,a,b)=>clamp((t-a)/(b-a),0,1);
+const lerp=(a,b,x)=>a+(b-a)*x;
+
+/* the one easing token — cubic-bezier(0.16,1,0.3,1) as a pure function of t */
+function bezier(p1x,p1y,p2x,p2y){
+  const cx=3*p1x, bx=3*(p2x-p1x)-cx, ax=1-cx-bx;
+  const cy=3*p1y, by=3*(p2y-p1y)-cy, ay=1-cy-by;
+  const sx=t=>((ax*t+bx)*t+cx)*t;
+  const sy=t=>((ay*t+by)*t+cy)*t;
+  const dx=t=>(3*ax*t+2*bx)*t+cx;
+  return function(x){
+    x=clamp(x,0,1);
+    let u=x;
+    for(let i=0;i<8;i++){ const e=sx(u)-x; if(Math.abs(e)<1e-6)break;
+      const d=dx(u); if(Math.abs(d)<1e-6)break; u-=e/d; }
+    return sy(clamp(u,0,1));
+  };
+}
+const EASE = bezier(0.16,1,0.3,1);
+const ez=(a,b)=>EASE(p(T,a,b));
+
+/* entrance: fade + 24px rise, 420ms */
+const rise=(a,d=0.42,dist=24)=>{ const e=ez(a,a+d);
+  return `opacity:${e.toFixed(4)};transform:translateY(${lerp(dist,0,e).toFixed(2)}px)`; };
+/* deterministic type-on: chars shown = f(t) */
+const typed=(s,a,b)=>s.slice(0, Math.round(p(T,a,b)*s.length));
+
+/* config defaults */
+const DEF = {
+  a4_cost:    { accent:'lava',    idx:'02', eb:'// the math' },
+  a3_antihype:{ accent:'nebula',  idx:'04', eb:'// no hype' },
+  a5_ladder:  { accent:'burst',   idx:'02', eb:'// the returns' },
+  a7_perhead: { accent:'aurora',  idx:'01', eb:'// revenue per employee' },
+};
+const D = DEF[CFG] || DEF.a4_cost;
+const ACCENTS=['arctic','lava','vaporwave','burst','rosegold','oceanic','aurora','voltage','nebula'];
+const acc = ACCENTS.includes(Q.get('accent')) ? Q.get('accent') : D.accent;
+document.documentElement.style.setProperty('--accent', `var(--accent-${acc})`);
+const IDX = Q.get('idx') || D.idx;
+
+const brandbar = Q.get('bar')==='0' ? '' : `
+  <div class="brandbar r" style="${rise(0.10)}">
+    <span class="l"><span class="dot"></span><span>superagnt_</span>
+      <span class="sep">//</span><span>live cohort</span></span>
+    <span class="r2">free · 90 min</span>
+  </div>`;
+const eyebrow = `
+  <div class="eyebrow r" style="${rise(0.15)}">
+    <span class="idx">${IDX}</span><span>${D.eb}</span></div>`;
+
+const root = document.getElementById('root');
+
+/* ══ a4_cost ══════════════════════════════════════════════════ */
+if (CFG === 'a4_cost') {
+  const m2=qf('m2',4.80), m3=qf('m3',7.60);
+
+  // beat 1 — count-up slam (rolls 2.50→3.40, resolves before m2)
+  const cp   = ez(2.50,3.40);
+  const val  = Math.round(lerp(0,2000,cp));
+  const nOp  = ez(2.50,2.85);
+  const nScl = lerp(1.12,1,cp);
+
+  // beat 3 — dim + strike + replace
+  const s3   = ez(m3, m3+0.45);
+  const dim  = lerp(1, 0.32, ez(m3, m3+0.55));
+
+  // beat 2 — the bar: full → sliver
+  const fillW  = lerp(100, 4.5, ez(m2+0.80, m2+1.40));
+  const barIn  = ez(m2, m2+0.45);
+  const barEnv = barIn * (1 - ez(m3-0.05, m3+0.28));
+  const lblDim = lerp(1, 0.45, ez(m2+0.80, m2+1.40));
+  const frac   = ez(m2+1.50, m2+1.90);
+
+  root.innerHTML = brandbar + `
+  <div class="stage">
+    ${eyebrow}
+    <div class="mathstack" style="opacity:${dim.toFixed(4)}">
+      <div class="mrow r" style="${rise(0.40)}">10 hrs/wk</div>
+      <div class="mrow r" style="${rise(1.30)};color:var(--text-muted)">× $50/hr</div>
+      <div class="mrule" style="transform:scaleX(${ez(2.10,2.55).toFixed(4)})"></div>
+      <div class="sw">
+        <div class="mnum" style="opacity:${nOp.toFixed(4)};transform:scale(${nScl.toFixed(4)})">$${val.toLocaleString('en-US')}/mo</div>
+        <div class="sl" style="height:9px;width:${(s3*106).toFixed(2)}%"></div>
+      </div>
+    </div>
+    <div class="swap">
+      <div class="cost" style="opacity:${barEnv.toFixed(4)};transform:translateY(${lerp(24,0,barIn).toFixed(2)}px)">
+        <div class="meta">
+          <span style="opacity:${lblDim.toFixed(4)}">$2,000/mo</span>
+          <span style="opacity:${frac.toFixed(4)}">ai agent · a fraction of the cost</span>
+        </div>
+        <div class="track"><div class="fill" style="width:${fillW.toFixed(2)}%"></div></div>
+      </div>
+      <div class="rc">
+        <div class="big r" style="${rise(m3+0.50)}">the real cost</div>
+        <div class="white r" style="${rise(m3+1.10)}">the things that move the needle</div>
+      </div>
+    </div>
+  </div>`;
+}
+
+/* ══ a3_antihype ══════════════════════════════════════════════ */
+if (CFG === 'a3_antihype') {
+  const st=qf('st',2.60), wl=qf('wl',3.70);
+  const t1='2× MARGINS', t2='+500%';
+  const s1=ez(st, st+0.40), s2=ez(st+0.15, st+0.55);
+
+  root.innerHTML = brandbar + `
+  <div class="stage">
+    ${eyebrow}
+    <div class="sw" style="margin-top:96px">
+      <div class="hype1" style="width:${t1.length}ch;opacity:${lerp(1,0.35,s1).toFixed(4)}">${typed(t1,0.40,1.00)}</div>
+      <div class="sl" style="width:${(s1*106).toFixed(2)}%"></div>
+    </div>
+    <div class="sw" style="margin-top:52px">
+      <div class="hype2" style="width:${t2.length}ch;opacity:${lerp(1,0.35,s2).toFixed(4)}">${typed(t2,1.20,1.80)}</div>
+      <div class="sl" style="height:12px;width:${(s2*106).toFixed(2)}%"></div>
+    </div>
+    <div class="outcome r" style="margin-top:110px;${rise(wl,0.5)}">
+      A team 100% focused on what drives outcomes</div>
+  </div>`;
+}
+
+/* ══ a5_ladder ════════════════════════════════════════════════ */
+if (CFG === 'a5_ladder') {
+  const s2=qf('s2',1.40), s3=qf('s3',2.30), sp=qf('sp',3.60);
+  const steps=[
+    {v:'3×',  t:0.50, h:180, fs:84,  acc:false},
+    {v:'5×',  t:s2,   h:300, fs:96,  acc:false},
+    {v:'10×', t:s3,   h:440, fs:108, acc:true },
+  ];
+  const stepHTML = steps.map(s=>{
+    const e=ez(s.t, s.t+0.42);
+    const scl = s.acc ? lerp(1.08,1,ez(s.t,s.t+0.50)) : 1;
+    return `<div class="stepc r" style="height:${s.h}px;opacity:${e.toFixed(4)};
+      transform:translateY(${lerp(30,0,e).toFixed(2)}px) scale(${scl.toFixed(4)})">
+      <span class="sn" style="font-size:${s.fs}px${s.acc?';color:var(--accent)':''}">${s.v}</span></div>`;
+  }).join('');
+
+  const dv=ez(sp, sp+0.50);
+  const k1=ez(sp+0.90, sp+1.30), k2=ez(sp+1.05, sp+1.45);
+
+  root.innerHTML = brandbar + `
+  <div class="stage">
+    ${eyebrow}
+    <div class="ladder">${stepHTML}</div>
+    <div class="lbase" style="transform:scaleX(${ez(0.35,0.85).toFixed(4)})"></div>
+    <div class="split">
+      <div class="vdiv" style="height:100%;transform:scaleY(${dv.toFixed(4)})"></div>
+      <div class="col">
+        <div class="sw r" style="${rise(sp+0.20)}">
+          <span class="sitem" style="opacity:${lerp(1,0.38,k1).toFixed(4)}">Smarter</span>
+          <div class="sl" style="height:5px;width:${(k1*106).toFixed(2)}%"></div>
+        </div>
+        <div class="sw r" style="${rise(sp+0.26)}">
+          <span class="sitem" style="opacity:${lerp(1,0.38,k2).toFixed(4)}">More hours</span>
+          <div class="sl" style="height:5px;width:${(k2*106).toFixed(2)}%"></div>
+        </div>
+      </div>
+      <div class="col">
+        <div class="payoff r" style="${rise(sp+1.80,0.5)}">They hand off busy&nbsp;work</div>
+      </div>
+    </div>
+  </div>`;
+}
+
+/* ══ a7_perhead ═══════════════════════════════════════════════ */
+if (CFG === 'a7_perhead') {
+  const sk=qf('sk',2.10), ld=qf('ld',3.00);
+  const s=ez(sk, sk+0.45);
+  const lScl=lerp(1.06,1,ez(ld, ld+0.50));
+
+  root.innerHTML = brandbar + `
+  <div class="stage">
+    ${eyebrow}
+    <div class="mil r" style="${rise(0.45)}">MILLIONS</div>
+    <div class="sw r" style="margin-top:64px;${rise(1.10)}">
+      <span class="pt" style="opacity:${lerp(1,0.35,s).toFixed(4)}">per team</span>
+      <div class="sl" style="width:${(s*106).toFixed(2)}%"></div>
+    </div>
+    <div class="r" style="margin-top:78px;${rise(ld,0.5,26)}">
+      <span class="pp" style="display:inline-block;transform:scale(${lScl.toFixed(4)})">per person</span>
+    </div>
+  </div>`;
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,474 @@
+{
+ "_": "Every per-ad constant lives here. Tools read this; nothing else is edited.",
+ "name": "a4",
+ "source": "a4_source.mov",
+ "fps": 30,
+ "width": 1080,
+ "height": 1920,
+ "_cut": "Keep-ranges in SOURCE time. Boundaries must be set acoustically (see traps.md #1-3), not from whisper word timings.",
+ "cut": {
+  "keeps": [
+   [
+    0.52,
+    12.72
+   ],
+   [
+    13.68,
+    22.32
+   ],
+   [
+    23.24,
+    27.94
+   ],
+   [
+    28.16,
+    35.64
+   ],
+   [
+    36.98,
+    48.14
+   ],
+   [
+    51.22,
+    56.62
+   ],
+   [
+    56.8,
+    62.94
+   ],
+   [
+    63.66,
+    74.14
+   ],
+   [
+    74.92,
+    84.02
+   ]
+  ]
+ },
+ "_reframe": "Anchors are MEASURED on the source, per speaker \u2014 never copied between ads. Only zoom is keyframed; x/y derive from it.",
+ "reframe": {
+  "eye_y": 1023,
+  "face_x": 1112,
+  "eye_frac": 0.34,
+  "segments": [
+   [
+    0.0,
+    12.2,
+    1.3,
+    1.3,
+    [
+     [
+      5.14,
+      1.66,
+      0.03
+     ]
+    ],
+    1153,
+    1157
+   ],
+   [
+    12.2,
+    20.84,
+    1.66,
+    1.66,
+    [
+     [
+      16.12,
+      1.3,
+      0.03
+     ]
+    ],
+    1192,
+    1160
+   ],
+   [
+    20.84,
+    25.54,
+    1.12,
+    1.12,
+    [],
+    1066,
+    1060
+   ],
+   [
+    25.54,
+    33.02,
+    1.48,
+    1.6,
+    [],
+    1115,
+    1101
+   ],
+   [
+    33.02,
+    44.18,
+    1.12,
+    1.12,
+    [
+     [
+      37.84,
+      1.48,
+      0.03
+     ],
+     [
+      41.14,
+      1.66,
+      0.03
+     ]
+    ],
+    1153,
+    1114
+   ],
+   [
+    44.18,
+    49.58,
+    1.66,
+    1.66,
+    [],
+    1116,
+    1085
+   ],
+   [
+    49.58,
+    55.72,
+    1.3,
+    1.3,
+    [],
+    1150,
+    1082
+   ],
+   [
+    55.72,
+    66.2,
+    1.66,
+    1.66,
+    [
+     [
+      60.42,
+      1.3,
+      0.03
+     ]
+    ],
+    1091,
+    1025
+   ],
+   [
+    66.2,
+    75.3,
+    1.12,
+    1.24,
+    [],
+    1023,
+    1077
+   ]
+  ]
+ },
+ "_duration": "Actual encoded video length of <name>_reframed.mov. Do NOT use the sum of cut.keeps: frame quantisation makes the render up to 90ms longer and the audio pad then falls short, silencing the last frames.",
+ "duration": 75.367,
+ "_timeline": "ANIMATION_PLAN 3\u00b7A4 beats over the locked cut. Item order is FROZEN to tools/fill_frames.sh frame dirs (card0..card4, overlay5..overlay8) \u2014 append only. `at` lands 2-4 frames early / covers its own seam (traps #4/#8); footage items carry src metadata read by tools/fill_frames.sh (assemble.py ignores it). Caption items are appended by the caption stage \u2014 none here.",
+ "timeline": [
+  {
+   "kind": "card",
+   "comp": "task_list",
+   "cfg": "a4_hook",
+   "at": 6.24,
+   "until": 12.13,
+   "dur": 5.89,
+   "params": "step=1.15",
+   "_": "ANIM_PLAN 3\u00b7A4 r1 \u2014 hook list; chips land 6.49/7.64/8.79/9.94 on the VO items (2-4f early); x15 tally rolls 10.24-11.44 ('15th time' 11.32-12.02), settled 11.86 < until"
+  },
+  {
+   "kind": "card",
+   "comp": "stat_math",
+   "cfg": "a4_cost",
+   "at": 12.13,
+   "until": 25.58,
+   "dur": 13.45,
+   "params": "m2=6.09&m3=10.17",
+   "_": "r2-r5 \u2014 covers seams 12.20/20.84/25.54 (opaque from f0). $2,000 slam 15.53 ('$2,000' 15.38); m2 bar 18.22, fraction label ~19.72 ('fraction' 19.76); m3 dim+strike 22.30, THE REAL COST 22.80 ('real cost' 22.84), white needle line 23.40"
+  },
+  {
+   "kind": "card",
+   "comp": "cards",
+   "cfg": "offer",
+   "at": 32.96,
+   "until": 36.55,
+   "dur": 3.59,
+   "_": "offer (burst hardcoded) \u2014 covers the 33.02 seam, 'That's why on Thursday' 33.16; exits after 'masterclass' (36.06)"
+  },
+  {
+   "kind": "card",
+   "comp": "footage:wizard_typing",
+   "cfg": "typing_send",
+   "at": 58.45,
+   "until": 60.3,
+   "dur": 1.85,
+   "src": {
+    "run": "<your PNG pool>",
+    "pattern": "wizard_typing_%04d.png",
+    "inFrame": 95,
+    "frames": 56,
+    "vf": null
+   },
+   "_": "r7 wizard micro-clip, TYPING beat (no-code framing) \u2014 pool 0095-0150 = type-out + send, native 1080x1920; rides 'if you already know how to use ChatGPT'"
+  },
+  {
+   "kind": "card",
+   "comp": "cards",
+   "cfg": "end",
+   "at": 66.16,
+   "until": null,
+   "dur": 9.21,
+   "_": "end card (burst) \u2014 covers the 66.20 seam ('200 seats' 66.86); seat meter resolves rel 2.40 = abs 68.56; holds to duration 75.367"
+  },
+  {
+   "kind": "overlay",
+   "comp": "overlays",
+   "cfg": null,
+   "at": 44.2,
+   "until": 65.95,
+   "dur": 21.75,
+   "params": "t0=44.20",
+   "_": "curriculum lowers 01/02 + 2-row bottom rail, lava \u2014 comps/overlays.html EVENTS are authored ABSOLUTE (render with t0=at). Lower01 44.35-49.45 ('First' 44.28), lower02 49.75-53.90 (after 'Then' 49.62-49.72), rail 44.25-65.90 exits before the end card"
+  },
+  {
+   "kind": "overlay",
+   "comp": "chips",
+   "cfg": null,
+   "at": 54.02,
+   "until": 55.68,
+   "dur": 1.66,
+   "params": "style=stat&text=THAT SAME REPORT \u00d715&accent=lava",
+   "_": "r6 callback \u2014 the hook's biggest line item echoes over lit rail step 2 on 'biggest line item in that list' (54.12); exits 2f before the 55.72 seam"
+  },
+  {
+   "kind": "overlay",
+   "comp": "chips",
+   "cfg": "a4_no_skills",
+   "at": 56.9,
+   "until": 58.45,
+   "dur": 1.55,
+   "_": "r7 chip NO TECHNICAL SKILLS \u2014 lands 3.6f before 'no' (57.02); hands off to the wizard card"
+  },
+  {
+   "kind": "overlay",
+   "comp": "chips",
+   "cfg": "a4_chatbot",
+   "at": 58.5,
+   "until": 60.3,
+   "dur": 1.8,
+   "_": "r7 D8 DEFAULT generic IF YOU CAN USE A CHATBOT ('if' 58.58) \u2014 over the wizard footage; say the word to render the brand name"
+  }
+ ],
+ "_captions": "chunk_max_chars keeps every caption on one line. y_low clears full-frame cards \u2014 MEASURE it per ad, do not reuse.",
+ "captions": {
+  "style": "accent",
+  "chunk_max_chars": 26,
+  "chunk_max_words": 4,
+  "pause_break": 0.28,
+  "y_high": 1195,
+  "y_low": 1500,
+  "keywords": [
+   "masterclass",
+   "Thursday",
+   "agents",
+   "seats",
+   "agent",
+   "free",
+   "live",
+   "seat",
+   "Now",
+   "200",
+   "AI"
+  ],
+  "fixes": [
+   [
+    " ,000",
+    ",000"
+   ],
+   [
+    " %",
+    "%"
+   ],
+   [
+    "master class",
+    "masterclass"
+   ],
+   [
+    " -",
+    "-"
+   ],
+   [
+    "chat GBT",
+    "ChatGPT"
+   ],
+   [
+    "chatgbt",
+    "ChatGPT"
+   ],
+   [
+    "clod",
+    "Claude"
+   ],
+   [
+    "serums",
+    "CRMs"
+   ],
+   [
+    "AISDRs",
+    "AI SDRs"
+   ]
+  ]
+ },
+ "_accents": "[until, name] \u2014 captions.html picks the first entry with t<until, so boundaries sit AT card boundaries and captions over the offer/end cards inherit their hardcoded burst; everything else carries a4's lava proof accent (diegetic wizard footage keeps its baked look).",
+ "accents": [
+  [
+   32.96,
+   "lava"
+  ],
+  [
+   36.55,
+   "burst"
+  ],
+  [
+   66.16,
+   "lava"
+  ],
+  [
+   999,
+   "burst"
+  ]
+ ],
+ "audio": {
+  "_vo": "Derived from THIS ad's measured level (-41.2 LUFS) and room floor (-71 dB). Levels span 12dB across a2-a10 \u2014 a shared block over-denoises the hot ads and under-lifts the quiet ones.",
+  "vo": {
+   "highpass": 80,
+   "denoise_nr": 16,
+   "denoise_nf": -71,
+   "comp_threshold": "-28dB",
+   "comp_ratio": 2.5,
+   "gain_db": 20.2,
+   "limit": 0.63
+  },
+  "bed": {
+   "file": "audio/bed.wav",
+   "db": -17,
+   "duck": {
+    "threshold": 0.025,
+    "ratio": 12,
+    "attack": 15,
+    "release": 450
+   },
+   "_source": "a1/audio/bed_opt3.wav \u2014 same cue as the a1 ad (Jaen, 2026-08-02)"
+  },
+  "target": {
+   "lufs": -14,
+   "tp": -1,
+   "lra": 11
+  },
+  "_sfx": "Cue times derive from item `at` + each comp's own phase maths \u2014 never eyeballed against the video.",
+  "sfx": {
+   "samples": {
+    "paper": "paper.wav",
+    "whoosh": "whoosh.wav",
+    "sweep": "sweep.wav",
+    "impact": "impact.wav",
+    "tick": "tick.wav"
+   },
+   "cues": [
+    [
+     "tick",
+     6.49,
+     -18
+    ],
+    [
+     "tick",
+     7.64,
+     -18
+    ],
+    [
+     "tick",
+     8.79,
+     -18
+    ],
+    [
+     "tick",
+     9.94,
+     -18
+    ],
+    [
+     "sweep",
+     14.23,
+     -22
+    ],
+    [
+     "impact",
+     15.53,
+     -14
+    ],
+    [
+     "sweep",
+     18.22,
+     -22
+    ],
+    [
+     "impact",
+     22.8,
+     -15
+    ],
+    [
+     "whoosh",
+     32.96,
+     -18
+    ],
+    [
+     "sweep",
+     44.25,
+     -22
+    ],
+    [
+     "tick",
+     44.35,
+     -18
+    ],
+    [
+     "tick",
+     49.75,
+     -18
+    ],
+    [
+     "tick",
+     54.02,
+     -18
+    ],
+    [
+     "tick",
+     56.9,
+     -18
+    ],
+    [
+     "whoosh",
+     58.45,
+     -18
+    ],
+    [
+     "tick",
+     58.5,
+     -18
+    ],
+    [
+     "whoosh",
+     66.16,
+     -16
+    ],
+    [
+     "impact",
+     66.56,
+     -17
+    ]
+   ],
+   "_note": "Pre-resampled to 48k in audio/sfx/. Grammar: impact = card payoffs (-14..-17), whoosh = full-frame enters/capture rises (-16..-18), tick = chip/lower lands (-18), sweep = draw-ons (-22). Phase maths: task chips at+0.25+i*1.15; $2,000 slam at+3.40; mrule at+2.10; bar rise at+m2; THE REAL COST at+m3+0.50; end impact at+0.40."
+  }
+ }
+}

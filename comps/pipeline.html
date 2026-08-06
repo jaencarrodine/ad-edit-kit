@@ -1,0 +1,352 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!--
+  PIPELINE — SALE ✓ → [ dark middle ] → DELIVERY ✓
+  Full-frame takeover: paints var(--bg). Every frame is a PURE function of ?t.
+
+  Query params
+    ?t=<s>       seconds into the comp (required by the pipeline; default 0)
+    ?cfg=        a10_hero (default) | a9_mini
+    ?accent=     arctic|lava|vaporwave|burst|rosegold|oceanic|aurora|voltage|nebula
+                 overrides the per-config default (a10_hero=voltage, a9_mini=rosegold)
+    ?draw=<s>    draw-sequence start                              default 0.30
+    a10_hero only:
+      ?push=<s>  camera-push start (scale 1→2.8 over 1.5s)        default 3.2
+      ?flip=<s>  first ops-chip accent flip                       default 6.4
+      ?gap=<s>   interval between chip flips                      default 0.35
+    a9_mini only:
+      ?lit=<s>   middle-segment "bottleneck" light-up             default 2.9
+
+  Timeline
+    Both: brandbar + pill rise at 0.10. Draw at d=?draw: SALE box rises →
+    connector 1 wipes → dark middle rises (hatched void) → connector 2 wipes →
+    DELIVERY rises; end checks resolve at d+1.75 / d+1.95 (a10 flips the end
+    borders accent; a9 keeps checks muted — the accent is saved for the middle).
+    a10_hero: at ?push one continuous camera move — the WHOLE scene graph
+    scales 1→2.8 about the middle segment's center (540,870); the void
+    cross-fades to a surface card and the ops list (eyebrow + 4 chips,
+    60ms stagger) lands as the camera settles (~push+1.6). At ?flip the
+    ops chips flip accent one by one (?gap apart). Settled by flip+3·gap+0.35
+    (≈7.8 at defaults). No exit — the edit cuts/sweeps the card out.
+    a9_mini: no push, no list. At ?lit the middle lights accent (border +
+    hatch, +3% grow) and the marker line "BETWEEN THE SALE AND THE DELIVERY"
+    rises beneath it. Settled by lit+0.6.
+
+  Settled screen geometry (a10, S=2.8): middle card x[92,988] y[562,1178] —
+  inside safe x[90,990] y[280,1460] and above the caption band (~1190).
+-->
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="tokens.css">
+<style>
+  body { background: var(--bg); }
+
+  .r { will-change: opacity, transform; }
+
+  .brandbar {
+    position:absolute; top:0; left:0; right:0;
+    display:flex; align-items:center; justify-content:space-between;
+    padding:54px 90px;
+    font-family:"JetBrains Mono",monospace; font-size:var(--t-micro);
+    text-transform:uppercase; letter-spacing:var(--track-term);
+  }
+  .brandbar .l { display:flex; align-items:center; gap:16px; color:var(--text-muted); }
+  .brandbar .sep { color:var(--text-dim); }
+  .brandbar .r2 { color:var(--text-dim); }
+
+  .pillrow { position:absolute; left:0; right:0; top:600px;
+             display:flex; justify-content:center; }
+
+  /* ── the scene graph — the camera scales THIS, chrome above stays put ── */
+  .scene { position:absolute; inset:0; transform-origin:540px 870px; }
+
+  .ebox {
+    position:absolute; width:240px; height:170px;
+    background:var(--surface-2);
+    border:1px solid var(--border); border-radius:var(--radius);
+    display:flex; flex-direction:column; align-items:center;
+    justify-content:center; gap:16px;
+  }
+  .ebox .eacc {
+    position:absolute; inset:-1px;
+    border:1px solid var(--accent); border-radius:var(--radius);
+  }
+  .cbx {
+    position:relative; width:56px; height:56px;
+    border:1px solid var(--border-strong); border-radius:10px;
+    background:var(--surface-3);
+  }
+  .cbx .cacc {
+    position:absolute; inset:-1px;
+    border:1px solid var(--accent); border-radius:10px;
+  }
+  .cbx svg { position:absolute; inset:8px; }
+  .cbx path {
+    fill:none; stroke-width:6;
+    stroke-linecap:round; stroke-linejoin:round;
+  }
+  .elabel {
+    font-family:"JetBrains Mono",monospace; font-size:30px; font-weight:400;
+    text-transform:uppercase; letter-spacing:var(--track-term);
+  }
+
+  .conn { position:absolute; top:868.5px; height:3px; }
+  .conn .ln {
+    position:absolute; inset:0;
+    background:var(--border-strong); transform-origin:0 50%;
+  }
+  .chev { position:absolute; width:16px; height:20px; }
+  .chev path {
+    fill:none; stroke:var(--border-strong); stroke-width:2.5;
+    stroke-linecap:round; stroke-linejoin:round;
+  }
+
+  /* the dark middle — a void, not a card (until the push turns it into one) */
+  .mid {
+    position:absolute; left:380px; top:760px; width:320px; height:220px;
+    border-radius:8px; overflow:hidden;
+  }
+  .hatch {
+    position:absolute; inset:0;
+    background:repeating-linear-gradient(45deg,
+      transparent 0 10px, var(--border-dim) 10px 11px);
+  }
+  .hatch.lit {
+    background:repeating-linear-gradient(45deg,
+      transparent 0 10px, var(--accent) 10px 11px);
+  }
+  .bord {
+    position:absolute; inset:0;
+    border:1px solid var(--border); border-radius:8px; pointer-events:none;
+  }
+  .bordacc {
+    position:absolute; inset:0;
+    border:1px solid var(--accent); border-radius:8px; pointer-events:none;
+  }
+
+  /* ops list — authored at final SCREEN scale (896×616), counter-scaled to
+     sit inside the 320×220 middle, so it lands pixel-true at S=2.8 */
+  .inner {
+    position:absolute; left:0; top:0; width:896px; height:616px;
+    transform:scale(0.35714285714); transform-origin:0 0;
+    padding:48px 50px;
+  }
+  .ieb {
+    display:flex; align-items:center; gap:14px;
+    font-family:"JetBrains Mono",monospace; font-size:26px;
+    text-transform:uppercase; letter-spacing:var(--track-term-wide);
+    color:var(--text-dim); margin-bottom:32px;
+  }
+  .chips { display:flex; flex-direction:column; gap:16px; }
+  .chip {
+    position:relative; display:flex; align-items:center; gap:26px;
+    height:102px; padding:0 34px;
+    background:var(--surface-3);
+    border:1px solid var(--border); border-radius:10px;
+  }
+  .chip .oacc {
+    position:absolute; inset:-1px;
+    border:1px solid var(--accent); border-radius:10px;
+  }
+  .cidx {
+    font-family:"JetBrains Mono",monospace; font-size:24px; font-weight:400;
+    letter-spacing:var(--track-term); font-variant-numeric:tabular-nums;
+    width:52px; flex:none;
+  }
+  .ctxt {
+    flex:1; font-family:"JetBrains Mono",monospace; font-size:34px;
+    font-weight:400; letter-spacing:-0.01em; text-transform:uppercase;
+    white-space:nowrap;
+  }
+  .cdot { width:12px; height:12px; flex:none; }
+
+  /* a9 marker line under the lit middle */
+  .marker {
+    position:absolute; left:0; right:0; top:1012px;
+    display:flex; align-items:center; justify-content:center; gap:14px;
+    font-family:"JetBrains Mono",monospace; font-size:26px;
+    text-transform:uppercase; letter-spacing:var(--track-term-wide);
+    color:var(--text-muted);
+  }
+</style>
+</head>
+<body>
+  <div class="bg-grid"></div>
+  <div id="root"></div>
+<script>
+const Q = new URLSearchParams(location.search);
+const T = parseFloat(Q.get('t') || '0');
+
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const p=(t,a,b)=>clamp((t-a)/(b-a),0,1);
+const lerp=(a,b,x)=>a+(b-a)*x;
+
+/* the one easing token — cubic-bezier(0.16,1,0.3,1) as a function of t */
+function bezier(p1x,p1y,p2x,p2y){
+  const cx=3*p1x, bx=3*(p2x-p1x)-cx, ax=1-cx-bx;
+  const cy=3*p1y, by=3*(p2y-p1y)-cy, ay=1-cy-by;
+  const sx=t=>((ax*t+bx)*t+cx)*t;
+  const dsx=t=>(3*ax*t+2*bx)*t+cx;
+  const sy=t=>((ay*t+by)*t+cy)*t;
+  return x=>{
+    if(x<=0) return 0; if(x>=1) return 1;
+    let t=x;
+    for(let i=0;i<8;i++){const d=dsx(t); if(Math.abs(d)<1e-6)break; t-=(sx(t)-x)/d;}
+    t=clamp(t,0,1);
+    if(Math.abs(sx(t)-x)>1e-4){let lo=0,hi=1;while(hi-lo>1e-5){t=(lo+hi)/2;if(sx(t)<x)lo=t;else hi=t;}}
+    return sy(t);
+  };
+}
+const EASE = bezier(0.16,1,0.3,1);
+const E=(a,d)=>EASE(p(T,a,a+d));
+
+/* ── configs ─────────────────────────────────────────────────────────── */
+const CONFIGS = {
+  a10_hero: {
+    accent:'voltage', mode:'hero',
+    pill:'sales + lead gen · solved',
+    inner_eb:'between the sale and the delivery',
+    ops:['ONBOARDING','SCHEDULING','INVOICING','THE STATUS UPDATE YOU FORGOT'],
+  },
+  a9_mini: {
+    accent:'rosegold', mode:'mini',
+    pill:'the bottleneck has moved',
+    marker:'between the sale and the delivery',
+  },
+};
+const cfg = CONFIGS[Q.get('cfg')] || CONFIGS.a10_hero;
+const hero = cfg.mode === 'hero';
+
+const ACCENTS=['arctic','lava','vaporwave','burst','rosegold','oceanic','aurora','voltage','nebula'];
+const accName = ACCENTS.includes(Q.get('accent')) ? Q.get('accent') : cfg.accent;
+document.documentElement.style.setProperty('--accent', `var(--accent-${accName})`);
+
+const D  = parseFloat(Q.get('draw') || '0.30');   // draw start
+const P  = parseFloat(Q.get('push') || '3.2');    // camera push (hero)
+const F  = parseFloat(Q.get('flip') || '6.4');    // first chip flip (hero)
+const G  = parseFloat(Q.get('gap')  || '0.35');   // flip interval (hero)
+const L  = parseFloat(Q.get('lit')  || '2.9');    // middle lights (mini)
+const Z  = 2.8, PD = 1.5;                         // push depth / duration
+
+/* resolved token colors for JS color lerps (from tokens.css, no raw hex) */
+const css = getComputedStyle(document.documentElement);
+const hx=s=>{s=s.trim();return[1,3,5].map(i=>parseInt(s.slice(i,i+2),16));};
+const mix=(a,b,x)=>`rgb(${a.map((v,i)=>Math.round(v+(b[i]-v)*x)).join(',')})`;
+const C_ACC   = hx(css.getPropertyValue(`--accent-${accName}`));
+const C_TEXT  = hx(css.getPropertyValue('--text'));
+const C_MUTED = hx(css.getPropertyValue('--text-muted'));
+const C_DIM   = hx(css.getPropertyValue('--text-dim'));
+const C_BG    = hx(css.getPropertyValue('--bg'));
+const C_SURF2 = hx(css.getPropertyValue('--surface-2'));
+const C_BSTR  = hx(css.getPropertyValue('--border-strong'));
+
+/* staggered entrance — 60ms interval, 420ms rise */
+function rise(i,t0,dy=22){
+  const e=E(t0+i*0.06,0.42);
+  return `opacity:${e.toFixed(3)};transform:translateY(${lerp(dy,0,e).toFixed(1)}px)`;
+}
+
+/* ── the shared draw sequence ────────────────────────────────────────── */
+const eSale = E(D,        0.42);   // SALE box rises
+const wC1   = E(D+0.30,   0.30);   // connector 1 wipes
+const eMid  = E(D+0.55,   0.42);   // middle void rises
+const eHat  = E(D+0.85,   0.40);   // hatch fades in
+const wC2   = E(D+0.95,   0.30);   // connector 2 wipes
+const eDel  = E(D+1.20,   0.42);   // DELIVERY box rises
+const kSale = E(D+1.75,   0.32);   // checks resolve
+const kDel  = E(D+1.95,   0.32);
+const chv1  = E(D+0.55,   0.25);   // direction chevrons
+const chv2  = E(D+1.20,   0.25);
+
+/* ── hero: camera push + ops list + flips ────────────────────────────── */
+const push  = hero ? E(P, PD) : 0;              // 0→1 camera progress
+const S     = lerp(1, Z, push);                 // scene scale
+const bw    = (1/S).toFixed(3);                 // middle border stays 1px on screen
+const pillO = hero ? 1 - E(P, 0.35) : 1;        // pill exits as the push starts
+const hatO  = hero ? eHat * (1 - p(T, P, P+1.10)) : eHat;   // linear cross-fade under the push
+const chevO = hero ? (1 - E(P, 0.40)) : 1;
+const endO  = hero ? (1 - E(P+0.10, 0.60)) : 1;             // ends dim out as the camera passes them
+const midBgHero = mix(C_BG, C_SURF2, push);     // void → surface card
+const ebI   = hero ? E(P+0.75, 0.42) : 0;       // inner eyebrow
+const flips = hero ? cfg.ops.map((_,i)=>E(F+i*G, 0.32)) : [];
+
+/* ── mini: the middle lights as the marker ───────────────────────────── */
+const le    = hero ? 0 : E(L, 0.45);
+const midPulse = hero ? 1 : lerp(1, 1.03, le);
+
+/* end-box check: hero resolves accent, mini stays muted (accent is rationed
+   to the story of each card — hero: solved ends; mini: the lit middle)   */
+const CHECK = hero ? `rgb(${C_ACC.join(',')})` : `rgb(${C_MUTED.join(',')})`;
+
+function ebox(x, label, ke, entry){
+  return `<div class="ebox r" style="left:${x}px;top:785px;${entry}">
+    ${hero ? `<div class="eacc" style="opacity:${ke.toFixed(3)}"></div>` : ''}
+    <div class="cbx">
+      ${hero ? `<div class="cacc" style="opacity:${ke.toFixed(3)}"></div>` : ''}
+      <svg viewBox="0 0 48 48"><path d="M10 26 L20 36 L38 13" pathLength="100"
+        style="stroke:${CHECK};stroke-dasharray:100;stroke-dashoffset:${(100*(1-ke)).toFixed(1)};opacity:${ke>0?1:0}"/></svg>
+    </div>
+    <div class="elabel" style="color:${mix(C_MUTED,C_TEXT,ke)}">${label}</div>
+  </div>`;
+}
+
+function conn(x, we, ce){
+  return `<div class="conn" style="left:${x}px;width:40px">
+      <div class="ln" style="transform:scaleX(${we.toFixed(3)}) scaleY(${bw})"></div></div>
+    <div class="chev" style="left:${x+20}px;top:860px;opacity:${(ce*chevO).toFixed(3)}">
+      <svg viewBox="0 0 16 20"><path d="M3 3 L12 10 L3 17"/></svg></div>`;
+}
+
+/* ops list (hero) — lives INSIDE the middle, counter-scaled */
+let innerHTML = '';
+if (hero){
+  const rows = cfg.ops.map((txt,i)=>{
+    const e = E(P+0.90+i*0.06, 0.42);          // lands as the camera settles
+    const f = flips[i];                        // late accent flip
+    return `<div class="chip" style="opacity:${e.toFixed(3)};transform:translateY(${lerp(20,0,e).toFixed(1)}px)">
+      <span class="oacc" style="opacity:${f.toFixed(3)}"></span>
+      <span class="cidx" style="color:${mix(C_DIM,C_ACC,f)}">0${i+1}</span>
+      <span class="ctxt" style="color:${mix(C_MUTED,C_TEXT,f)}">${txt}</span>
+      <span class="cdot" style="background:${mix(C_BSTR,C_ACC,f)}"></span>
+    </div>`;
+  }).join('');
+  innerHTML = `<div class="inner">
+    <div class="ieb" style="opacity:${ebI.toFixed(3)};transform:translateY(${lerp(14,0,ebI).toFixed(1)}px)">
+      <span class="dot"></span><span>// ${cfg.inner_eb}</span></div>
+    <div class="chips">${rows}</div>
+  </div>`;
+}
+
+const midStyle =
+  `opacity:${eMid.toFixed(3)};` +
+  `transform:translateY(${lerp(22,0,eMid).toFixed(1)}px) scale(${midPulse.toFixed(4)});` +
+  `background:${hero ? midBgHero : `rgb(${C_BG.join(',')})`}`;
+
+const root=document.getElementById('root');
+root.innerHTML = `
+  <div class="brandbar r" style="${rise(0,0.10)}">
+    <span class="l"><span class="dot"></span><span>superagnt_</span>
+      <span class="sep">//</span><span>live cohort</span></span>
+    <span class="r2">free · 90 min</span>
+  </div>
+  <div class="pillrow r" style="${rise(1,0.10)};opacity:${(E(0.16,0.42)*pillO).toFixed(3)}">
+    <span class="pill"><span class="dot"></span>${cfg.pill}</span></div>
+  <div class="scene" style="transform:scale(${S.toFixed(4)})">
+    ${ebox(100,'SALE',kSale,`opacity:${(eSale*endO).toFixed(3)};transform:translateY(${lerp(22,0,eSale).toFixed(1)}px)`)}
+    ${conn(340,wC1,chv1)}
+    <div class="mid" style="${midStyle}">
+      <div class="hatch" style="opacity:${(hatO*(1-le)).toFixed(3)}"></div>
+      ${!hero ? `<div class="hatch lit" style="opacity:${(eHat*le*0.55).toFixed(3)}"></div>` : ''}
+      ${innerHTML}
+      <div class="bord" style="border-width:${bw}px;opacity:${(1-le).toFixed(3)}"></div>
+      ${!hero ? `<div class="bordacc" style="opacity:${le.toFixed(3)}"></div>` : ''}
+    </div>
+    ${conn(700,wC2,chv2)}
+    ${ebox(740,'DELIVERY',kDel,`opacity:${(eDel*endO).toFixed(3)};transform:translateY(${lerp(22,0,eDel).toFixed(1)}px)`)}
+    ${!hero ? `<div class="marker" style="opacity:${E(L+0.15,0.42).toFixed(3)};transform:translateY(${lerp(16,0,E(L+0.15,0.42)).toFixed(1)}px)">
+      <span class="dot"></span><span>${cfg.marker}</span></div>` : ''}
+  </div>`;
+</script>
+</body>
+</html>

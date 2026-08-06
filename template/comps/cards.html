@@ -1,0 +1,128 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../../../comps/fonts/fonts.css">
+<link rel="stylesheet" href="../../../comps/tokens.css">
+<style>
+  /* FULL-FRAME CARDS — ?c=offer|end, ?t=<seconds relative to the card>.
+     Opaque takeovers, so these replace the presenter rather than overlay him. */
+  body { background: var(--bg); }
+  .stage { position:absolute; inset:0; display:flex; flex-direction:column;
+           align-items:center; justify-content:center; padding:0 90px;
+           text-align:center; }
+
+  .r { will-change: opacity, transform; }   /* pin layers — see EDIT_PLAN */
+
+  .brandbar {
+    position:absolute; top:0; left:0; right:0;
+    display:flex; align-items:center; justify-content:space-between;
+    padding:54px 90px;
+    font-family:"JetBrains Mono",monospace; font-size:var(--t-micro);
+    text-transform:uppercase; letter-spacing:var(--track-term);
+  }
+  .brandbar .l { display:flex; align-items:center; gap:16px; color:var(--text-muted); }
+  .brandbar .sep { color:var(--text-dim); }
+  .brandbar .r2 { color:var(--text-dim); }
+
+  .eyebrow { justify-content:center; margin-bottom:54px; }
+
+  .title {
+    font-family:"JetBrains Mono",monospace; font-weight:300;
+    font-size:88px; line-height:1.1; letter-spacing:-0.03em;
+    color:var(--text); max-width:900px;
+  }
+  .title .hl { color:var(--accent); }
+
+  .date {
+    margin-top:48px; font-family:"JetBrains Mono",monospace;
+    font-size:40px; letter-spacing:-0.01em; color:var(--text-muted);
+  }
+  .cta { margin-top:70px; }
+
+  .seats { margin-top:76px; width:640px; }
+  .seatmeta {
+    display:flex; justify-content:space-between; margin-bottom:18px;
+    font-family:"JetBrains Mono",monospace; font-size:var(--t-micro);
+    text-transform:uppercase; letter-spacing:var(--track-term); color:var(--text-dim);
+  }
+  .seatmeta .n { color:var(--text-muted); font-variant-numeric:tabular-nums; }
+  .track { height:6px; background:var(--surface-3); border-radius:3px; overflow:hidden; }
+  .fill { height:100%; background:var(--accent); }
+
+  .foot {
+    position:absolute; bottom:0; left:0; right:0; padding:54px 90px;
+    display:flex; align-items:center; justify-content:center; gap:16px;
+    font-family:"JetBrains Mono",monospace; font-size:var(--t-micro);
+    text-transform:uppercase; letter-spacing:var(--track-term); color:var(--text-dim);
+  }
+</style>
+</head>
+<body>
+  <div class="bg-grid"></div>
+  <div id="root"></div>
+<script>
+const Q = new URLSearchParams(location.search);
+const T = parseFloat(Q.get('t') || '0');
+const CARD = Q.get('c') || 'offer';
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const p=(t,a,b)=>clamp((t-a)/(b-a),0,1);
+const ease=x=>x*x*(3-2*x);
+const lerp=(a,b,x)=>a+(b-a)*x;
+
+document.documentElement.style.setProperty('--accent','var(--accent-burst)');
+
+/* staggered entrance: element i starts at 60ms intervals */
+function rise(i, t0){
+  const a = t0 + i*0.06;
+  const e = ease(p(T, a, a+0.42));
+  return `opacity:${e};transform:translateY(${lerp(22,0,e).toFixed(1)}px)`;
+}
+
+const root = document.getElementById('root');
+
+if (CARD === 'offer') {
+  root.innerHTML = `
+    <div class="brandbar r" style="${rise(0,0.10)}">
+      <span class="l"><span class="dot"></span><span>superagnt_</span>
+        <span class="sep">//</span><span>live cohort</span></span>
+      <span class="r2">free · 90 min</span>
+    </div>
+    <div class="stage">
+      <div class="eyebrow r" style="${rise(1,0.10)}">
+        <span class="idx">06</span><span>// the offer</span></div>
+      <span class="pill r" style="${rise(2,0.10)};margin-bottom:56px">
+        <span class="dot"></span>free live masterclass · no card</span>
+      <h1 class="title r" style="${rise(3,0.10)}">
+        The AI Agent Automation <span class="hl">Masterclass</span></h1>
+      <div class="date r" style="${rise(4,0.10)}">Thursday · 1:00 PM ET</div>
+    </div>`;
+}
+
+if (CARD === 'end') {
+  const meter = ease(p(T, 1.30, 2.40));
+  root.innerHTML = `
+    <div class="brandbar r" style="${rise(0,0.10)}">
+      <span class="l"><span class="dot"></span><span>superagnt_</span>
+        <span class="sep">//</span><span>live cohort</span></span>
+      <span class="r2">free · 90 min</span>
+    </div>
+    <div class="stage">
+      <span class="pill r" style="${rise(1,0.10)};margin-bottom:54px">
+        <span class="dot"></span>no card · no replay</span>
+      <h1 class="title r" style="${rise(2,0.10)}">
+        The AI Agent Automation <span class="hl">Masterclass</span></h1>
+      <div class="date r" style="${rise(3,0.10)}">Thursday · 1:00 PM ET</div>
+      <div class="cta r" style="${rise(4,0.10)}">
+        <span class="cta" style="margin:0">Save your seat →</span></div>
+      <div class="seats r" style="${rise(5,0.10)}">
+        <div class="seatmeta"><span>seats</span>
+          <span><span class="n">200</span> · filling fast</span></div>
+        <div class="track"><div class="fill" style="width:${(meter*88).toFixed(1)}%"></div></div>
+      </div>
+    </div>
+    <div class="foot r" style="${rise(6,0.10)}"><span>»</span><span>link below</span></div>`;
+}
+</script>
+</body>
+</html>
